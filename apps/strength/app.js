@@ -1,0 +1,1044 @@
+/* ============================================================
+   Krafttraining — gesamte App-Logik (gekapselt in einem IIFE).
+   Rein lokal (localStorage). Kein Build, keine Abhängigkeiten.
+
+   Abschnitte:
+     1. Konstanten & State (laden/speichern/migrieren)
+     2. Hilfsfunktionen (IDs, Datum, Einheiten, Escaping)
+     3. Reine Rechenlogik (Volumen, 1RM, PRs, Timer) — testbar
+     4. UI-Grundgerüst (Tabs, Modal, Snackbar, Theme, Ton)
+     5. Training (aktiver Workout + Satzpausen-Timer)
+     6. Übungen (Bibliothek)
+     7. Verlauf
+     8. Statistik (Charts)
+     9. Einstellungen & Daten
+    10. Event-Verdrahtung & Start
+
+   Einheiten: Gewichte werden INTERN immer in kg gespeichert; lb ist reine
+   Anzeige (Umrechnung bei Ein-/Ausgabe) — kein Rundungsdrift in den Daten.
+   Das Datenmodell ist zukunftsoffen (z. B. für Cardio/Vorlagen/Sync später).
+   ============================================================ */
+(function () {
+  "use strict";
+
+  /* ================= 1. Konstanten & State ================= */
+
+  var STORAGE_KEY = "strength-v1";
+  var THEME_KEY = "study-tracker-theme"; // geteilt mit Launcher & anderen Apps
+  var LB_PER_KG = 2.2046226218;
+
+  var MUSCLES = ["Brust", "Rücken", "Beine", "Schultern", "Arme", "Bauch", "Ganzkörper", "Sonstige"];
+
+  // Vorbefüllte Standardübungen beim allerersten Start.
+  var DEFAULT_EXERCISES = [
+    ["Bankdrücken", "Brust"],
+    ["Kniebeuge", "Beine"],
+    ["Kreuzheben", "Rücken"],
+    ["Schulterdrücken", "Schultern"],
+    ["Klimmzug", "Rücken"],
+    ["Langhantelrudern", "Rücken"],
+    ["Bizeps-Curl", "Arme"],
+    ["Beinpresse", "Beine"],
+  ];
+
+  var state = null;
+
+  function defaultState() {
+    return {
+      version: 1,
+      exercises: [],   // { id, name, muscle, note }
+      workouts: [],    // abgeschlossen: { id, date, startedAt, endedAt, entries:[{exerciseId, sets:[{weight,reps,done}]}] }
+      active: null,    // laufendes Training (gleiche Struktur wie ein workout) oder null
+      settings: { unit: "kg", defaultRest: 90, sound: true },
+      ui: { lastStatsExerciseId: "" },
+    };
+  }
+
+  function seedExercises() {
+    return DEFAULT_EXERCISES.map(function (e) {
+      return { id: uid(), name: e[0], muscle: e[1], note: "" };
+    });
+  }
+
+  function migrate(raw) {
+    var s = defaultState();
+    if (!raw || typeof raw !== "object") {
+      s.exercises = seedExercises();
+      return s;
+    }
+
+    if (Array.isArray(raw.exercises)) {
+      s.exercises = raw.exercises
+        .filter(function (e) { return e && typeof e === "object" && typeof e.name === "string"; })
+        .map(function (e) {
+          return {
+            id: typeof e.id === "string" && e.id ? e.id : uid(),
+            name: e.name.slice(0, 120),
+            muscle: MUSCLES.indexOf(e.muscle) !== -1 ? e.muscle : "Sonstige",
+            note: typeof e.note === "string" ? e.note.slice(0, 300) : "",
+          };
+        });
+    }
+    // Nie mit leerer Bibliothek starten (außer der Nutzer hat bewusst alles gelöscht
+    // und gespeichert — dann ist exercises ein leeres Array und bleibt leer).
+    if (!Array.isArray(raw.exercises)) s.exercises = seedExercises();
+
+    var exIds = {};
+    s.exercises.forEach(function (e) { exIds[e.id] = true; });
+
+    if (Array.isArray(raw.workouts)) {
+      s.workouts = raw.workouts.map(function (w) { return normalizeWorkout(w, exIds); }).filter(Boolean);
+    }
+    if (raw.active && typeof raw.active === "object") {
+      s.active = normalizeWorkout(raw.active, exIds, true);
+    }
+    if (raw.settings && typeof raw.settings === "object") {
+      s.settings.unit = raw.settings.unit === "lb" ? "lb" : "kg";
+      s.settings.defaultRest = clampInt(raw.settings.defaultRest, 0, 900, 90);
+      s.settings.sound = raw.settings.sound !== false;
+    }
+    if (raw.ui && typeof raw.ui === "object" && typeof raw.ui.lastStatsExerciseId === "string") {
+      s.ui.lastStatsExerciseId = raw.ui.lastStatsExerciseId;
+    }
+    return s;
+  }
+
+  function normalizeWorkout(w, exIds, isActive) {
+    if (!w || typeof w !== "object") return null;
+    var entries = Array.isArray(w.entries) ? w.entries : [];
+    var normEntries = entries
+      .filter(function (en) { return en && typeof en === "object" && exIds[en.exerciseId]; })
+      .map(function (en) {
+        var sets = Array.isArray(en.sets) ? en.sets : [];
+        return {
+          exerciseId: en.exerciseId,
+          sets: sets.filter(function (st) { return st && typeof st === "object"; }).map(function (st) {
+            return {
+              weight: toNum(st.weight, 0),   // kg
+              reps: clampInt(st.reps, 0, 10000, 0),
+              done: !!st.done,
+            };
+          }),
+        };
+      });
+    var out = {
+      id: typeof w.id === "string" && w.id ? w.id : uid(),
+      date: typeof w.date === "string" ? w.date : todayIso(),
+      startedAt: typeof w.startedAt === "number" ? w.startedAt : Date.now(),
+      endedAt: typeof w.endedAt === "number" ? w.endedAt : (isActive ? 0 : Date.now()),
+      entries: normEntries,
+    };
+    if (!isActive && !normEntries.length) return null; // leere abgeschlossene Workouts verwerfen
+    return out;
+  }
+
+  function loadState() {
+    var raw = null;
+    try {
+      var txt = localStorage.getItem(STORAGE_KEY);
+      if (txt) raw = JSON.parse(txt);
+    } catch (e) { raw = null; }
+    state = migrate(raw);
+  }
+
+  function saveState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    catch (e) { snackbar("Speichern fehlgeschlagen (Speicher voll?)."); }
+  }
+
+  /* ================= 2. Hilfsfunktionen ================= */
+
+  function uid() { return "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+  function toNum(v, fallback) {
+    var n = Number(v);
+    return isFinite(n) && n >= 0 ? n : (fallback || 0);
+  }
+  function clampInt(v, min, max, fallback) {
+    var n = Math.round(Number(v));
+    if (!isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+  }
+
+  function todayIso() {
+    var d = new Date();
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function formatDateLong(iso) {
+    var d = new Date(iso + "T00:00:00");
+    if (isNaN(d)) return iso;
+    return d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "short", year: "numeric" });
+  }
+  function formatClock(totalSec) {
+    totalSec = Math.max(0, Math.round(totalSec));
+    var m = Math.floor(totalSec / 60), s = totalSec % 60;
+    return String(m).padStart(2, "0") + ":" + String(s).padStart(2, "0");
+  }
+
+  // kg <-> Anzeige-Einheit
+  function kgToDisplay(kg) {
+    if (state.settings.unit === "lb") return Math.round(kg * LB_PER_KG * 10) / 10;
+    return Math.round(kg * 10) / 10;
+  }
+  function displayToKg(val) {
+    var n = toNum(val, 0);
+    if (state.settings.unit === "lb") return n / LB_PER_KG;
+    return n;
+  }
+  function unitLabel() { return state.settings.unit; }
+
+  function escapeHtml(s) {
+    return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+
+  /* ================= 3. Reine Rechenlogik (testbar) ================= */
+
+  // Gesamtvolumen eines Workouts: Σ (Gewicht_kg × Wdh.) über alle erledigten Sätze.
+  function workoutVolume(workout) {
+    if (!workout || !Array.isArray(workout.entries)) return 0;
+    var sum = 0;
+    workout.entries.forEach(function (en) {
+      en.sets.forEach(function (st) {
+        if (st.done) sum += toNum(st.weight, 0) * clampInt(st.reps, 0, 100000, 0);
+      });
+    });
+    return Math.round(sum);
+  }
+
+  // Geschätztes 1RM nach Epley: w * (1 + reps/30). Bei 1 Wdh. = Gewicht selbst.
+  function estimate1RM(weightKg, reps) {
+    weightKg = toNum(weightKg, 0);
+    reps = clampInt(reps, 0, 1000, 0);
+    if (weightKg <= 0 || reps <= 0) return 0;
+    if (reps === 1) return Math.round(weightKg * 10) / 10;
+    return Math.round(weightKg * (1 + reps / 30) * 10) / 10;
+  }
+
+  // Persönliche Rekorde einer Übung über die (abgeschlossenen) Workouts:
+  //   maxWeight (schwerster Satz), best1RM (bestes geschätztes 1RM),
+  //   maxVolumeSession (höchstes Volumen dieser Übung in einer Einheit).
+  function exercisePRs(workouts, exerciseId) {
+    var maxWeight = 0, best1RM = 0, maxVolSession = 0;
+    (workouts || []).forEach(function (w) {
+      var vol = 0;
+      w.entries.forEach(function (en) {
+        if (en.exerciseId !== exerciseId) return;
+        en.sets.forEach(function (st) {
+          if (!st.done) return;
+          var wt = toNum(st.weight, 0), reps = clampInt(st.reps, 0, 100000, 0);
+          if (wt > maxWeight) maxWeight = wt;
+          var e1 = estimate1RM(wt, reps);
+          if (e1 > best1RM) best1RM = e1;
+          vol += wt * reps;
+        });
+      });
+      if (vol > maxVolSession) maxVolSession = vol;
+    });
+    return {
+      maxWeight: Math.round(maxWeight * 10) / 10,
+      best1RM: Math.round(best1RM * 10) / 10,
+      maxVolumeSession: Math.round(maxVolSession),
+    };
+  }
+
+  // Verlauf des geschätzten 1RM je Workout (für das Übungs-Chart): bestes
+  // 1RM dieser Übung pro Einheit, chronologisch; Einheiten ohne Satz übersprungen.
+  function est1RMSeries(workouts, exerciseId) {
+    var out = [];
+    (workouts || []).forEach(function (w) {
+      var best = 0;
+      w.entries.forEach(function (en) {
+        if (en.exerciseId !== exerciseId) return;
+        en.sets.forEach(function (st) {
+          if (!st.done) return;
+          var e1 = estimate1RM(st.weight, st.reps);
+          if (e1 > best) best = e1;
+        });
+      });
+      if (best > 0) out.push({ date: w.date, value: Math.round(best * 10) / 10 });
+    });
+    return out;
+  }
+
+  // Verbleibende Sekunden eines Pausen-Timers aus Ziel-Timestamp (hintergrundtreu).
+  function restRemaining(endsAt, now) {
+    now = typeof now === "number" ? now : Date.now();
+    return Math.max(0, Math.ceil((endsAt - now) / 1000));
+  }
+
+  /* ================= 4. UI-Grundgerüst ================= */
+
+  var els = {};
+  function $(id) { return document.getElementById(id); }
+
+  function applyTheme(mode) {
+    var dark = mode === "dark" || (mode === "auto" && window.matchMedia &&
+      window.matchMedia("(prefers-color-scheme: dark)").matches);
+    document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+    document.querySelectorAll("[data-theme-btn]").forEach(function (b) {
+      b.classList.toggle("active", b.getAttribute("data-theme-btn") === mode);
+    });
+  }
+  function getTheme() { try { return localStorage.getItem(THEME_KEY) || "auto"; } catch (e) { return "auto"; } }
+  function setTheme(mode) { try { localStorage.setItem(THEME_KEY, mode); } catch (e) {} applyTheme(mode); }
+
+  function switchTab(name) {
+    document.querySelectorAll(".tab-btn").forEach(function (b) {
+      var active = b.getAttribute("data-tab") === name;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    document.querySelectorAll(".tab-panel").forEach(function (p) {
+      p.classList.toggle("active", p.id === name);
+    });
+    if (name === "workout") renderWorkout();
+    if (name === "exercises") renderExercises();
+    if (name === "history") renderHistory();
+    if (name === "stats") renderStats();
+  }
+
+  var snackTimer = null;
+  function snackbar(msg, undoFn) {
+    var sb = els.snackbar;
+    sb.innerHTML = "";
+    var span = document.createElement("span");
+    span.textContent = msg;
+    sb.appendChild(span);
+    if (typeof undoFn === "function") {
+      var btn = document.createElement("button");
+      btn.textContent = "Rückgängig";
+      btn.addEventListener("click", function () { hideSnackbar(); undoFn(); });
+      sb.appendChild(btn);
+    }
+    sb.classList.add("show");
+    clearTimeout(snackTimer);
+    snackTimer = setTimeout(hideSnackbar, undoFn ? 6000 : 3000);
+  }
+  function hideSnackbar() { els.snackbar.classList.remove("show"); }
+
+  function modalConfirm(opts) {
+    return new Promise(function (resolve) {
+      var ov = els.modalOverlay;
+      $("modal-title").textContent = opts.title || "";
+      $("modal-message").textContent = opts.message || "";
+      var input = $("modal-input");
+      input.hidden = !opts.prompt;
+      if (opts.prompt) input.value = opts.value || "";
+      var actions = $("modal-actions");
+      actions.innerHTML = "";
+      function close(result) { ov.hidden = true; document.removeEventListener("keydown", onKey); resolve(result); }
+      function onKey(e) {
+        if (e.key === "Escape") close(opts.prompt ? null : false);
+        if (e.key === "Enter" && opts.prompt) { e.preventDefault(); close(input.value); }
+      }
+      var cancel = document.createElement("button");
+      cancel.className = "secondary-btn"; cancel.textContent = opts.cancelText || "Abbrechen";
+      cancel.addEventListener("click", function () { close(opts.prompt ? null : false); });
+      var ok = document.createElement("button");
+      ok.className = opts.danger ? "danger-btn" : "primary-btn"; ok.textContent = opts.okText || "OK";
+      ok.addEventListener("click", function () { close(opts.prompt ? input.value : true); });
+      actions.appendChild(cancel); actions.appendChild(ok);
+      ov.hidden = false;
+      (opts.prompt ? input : ok).focus();
+      document.addEventListener("keydown", onKey);
+    });
+  }
+
+  // Kurzer Signalton via Web Audio (kein Asset). Fehler stillschweigend ignorieren.
+  var audioCtx = null;
+  function beep() {
+    if (!state.settings.sound) return;
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      var t0 = audioCtx.currentTime;
+      [0, 0.18].forEach(function (offset) {
+        var osc = audioCtx.createOscillator();
+        var gain = audioCtx.createGain();
+        osc.type = "sine"; osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, t0 + offset);
+        gain.gain.exponentialRampToValueAtTime(0.25, t0 + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + offset + 0.16);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(t0 + offset); osc.stop(t0 + offset + 0.17);
+      });
+    } catch (e) {}
+    try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) {}
+  }
+
+  function exerciseById(id) { return state.exercises.find(function (e) { return e.id === id; }) || null; }
+  function exerciseName(id) { var e = exerciseById(id); return e ? e.name : "(gelöschte Übung)"; }
+
+  /* ================= 5. Training ================= */
+
+  var workoutTickTimer = null;
+  var restEndsAt = 0;
+  var restTickTimer = null;
+  var restBeeped = false;
+
+  function renderWorkout() {
+    var active = state.active;
+    els.workoutIdle.hidden = !!active;
+    els.workoutActive.hidden = !active;
+    if (!active) {
+      renderLastWorkoutNote();
+      stopWorkoutTick();
+      return;
+    }
+    fillExerciseSelect(els.addExerciseSelect);
+    renderActiveExercises();
+    startWorkoutTick();
+  }
+
+  function renderLastWorkoutNote() {
+    var last = state.workouts[state.workouts.length - 1];
+    if (!last) { els.lastWorkoutNote.textContent = "Noch kein Training aufgezeichnet. Leg los!"; return; }
+    var days = Math.round((new Date(todayIso() + "T00:00:00") - new Date(last.date + "T00:00:00")) / 86400000);
+    var when = days <= 0 ? "heute" : days === 1 ? "gestern" : "vor " + days + " Tagen";
+    els.lastWorkoutNote.textContent = "Letztes Training " + when + " · " +
+      kgToDisplay(workoutVolume(last)) + " " + unitLabel() + " Volumen.";
+  }
+
+  function startWorkout() {
+    state.active = { id: uid(), date: todayIso(), startedAt: Date.now(), endedAt: 0, entries: [] };
+    saveState();
+    renderWorkout();
+  }
+
+  function startWorkoutTick() {
+    stopWorkoutTick();
+    updateWorkoutHeader();
+    workoutTickTimer = setInterval(updateWorkoutHeader, 1000);
+  }
+  function stopWorkoutTick() { if (workoutTickTimer) { clearInterval(workoutTickTimer); workoutTickTimer = null; } }
+
+  function updateWorkoutHeader() {
+    if (!state.active) return;
+    var sec = (Date.now() - state.active.startedAt) / 1000;
+    els.workoutTimer.textContent = formatClock(sec);
+    els.workoutVolume.textContent = kgToDisplay(workoutVolume(state.active)) + " " + unitLabel() + " Volumen";
+  }
+
+  function renderActiveExercises() {
+    var wrap = els.workoutExercises;
+    wrap.innerHTML = "";
+    if (!state.active.entries.length) {
+      wrap.innerHTML = '<p class="muted">Noch keine Übung. Unten eine Übung auswählen und „+ Übung“ tippen.</p>';
+      return;
+    }
+    state.active.entries.forEach(function (en, entryIdx) {
+      var card = document.createElement("div");
+      card.className = "we-card";
+      var ex = exerciseById(en.exerciseId);
+      var rows = en.sets.map(function (st, i) {
+        return '<tr>' +
+          '<td class="set-idx">' + (i + 1) + '</td>' +
+          '<td><input class="set-weight" type="number" inputmode="decimal" min="0" step="0.5" value="' +
+            (st.weight ? kgToDisplay(st.weight) : "") + '" data-set="' + i + '" data-field="weight" aria-label="Gewicht Satz ' + (i + 1) + '" /></td>' +
+          '<td><input class="set-reps" type="number" inputmode="numeric" min="0" step="1" value="' +
+            (st.reps || "") + '" data-set="' + i + '" data-field="reps" aria-label="Wiederholungen Satz ' + (i + 1) + '" /></td>' +
+          '<td><button class="set-done-btn' + (st.done ? " done" : "") + '" data-set="' + i + '" title="Satz abhaken" aria-label="Satz ' + (i + 1) + ' erledigt">✓</button></td>' +
+          '<td><button class="set-del-btn" data-set="' + i + '" title="Satz löschen" aria-label="Satz ' + (i + 1) + ' löschen">✕</button></td>' +
+        '</tr>';
+      }).join("");
+      card.innerHTML =
+        '<div class="we-head">' +
+          '<div><div class="we-name">' + escapeHtml(ex ? ex.name : "(gelöscht)") + '</div>' +
+          '<div class="we-muscle">' + escapeHtml(ex ? ex.muscle : "") + '</div></div>' +
+          '<button class="we-remove" title="Übung aus Training entfernen" aria-label="Übung entfernen">🗑</button>' +
+        '</div>' +
+        '<table class="set-table"><thead><tr>' +
+          '<th>#</th><th>Gewicht (' + unitLabel() + ')</th><th>Wdh.</th><th></th><th></th>' +
+        '</tr></thead><tbody>' + rows + '</tbody></table>' +
+        '<button class="secondary-btn add-set-btn">+ Satz</button>';
+
+      // Events
+      card.querySelector(".we-remove").addEventListener("click", function () { removeEntry(entryIdx); });
+      card.querySelector(".add-set-btn").addEventListener("click", function () { addSet(entryIdx); });
+      card.querySelectorAll("input[data-field]").forEach(function (inp) {
+        inp.addEventListener("change", function () {
+          var si = Number(inp.getAttribute("data-set"));
+          var field = inp.getAttribute("data-field");
+          var set = state.active.entries[entryIdx].sets[si];
+          if (field === "weight") set.weight = displayToKg(inp.value);
+          else set.reps = clampInt(inp.value, 0, 10000, 0);
+          saveState();
+          updateWorkoutHeader();
+        });
+      });
+      card.querySelectorAll(".set-done-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () { toggleSetDone(entryIdx, Number(btn.getAttribute("data-set"))); });
+      });
+      card.querySelectorAll(".set-del-btn").forEach(function (btn) {
+        btn.addEventListener("click", function () { deleteSet(entryIdx, Number(btn.getAttribute("data-set"))); });
+      });
+      wrap.appendChild(card);
+    });
+  }
+
+  function addActiveExercise() {
+    var id = els.addExerciseSelect.value;
+    if (!id) return;
+    // Satz vom Standard übernehmen: ein leerer Satz zum Start.
+    state.active.entries.push({ exerciseId: id, sets: [{ weight: 0, reps: 0, done: false }] });
+    saveState();
+    renderActiveExercises();
+  }
+
+  function removeEntry(entryIdx) {
+    state.active.entries.splice(entryIdx, 1);
+    saveState();
+    renderActiveExercises();
+    updateWorkoutHeader();
+  }
+
+  function addSet(entryIdx) {
+    var sets = state.active.entries[entryIdx].sets;
+    var last = sets[sets.length - 1];
+    // Werte des letzten Satzes vorausfüllen (bequemes Nachtragen).
+    sets.push(last ? { weight: last.weight, reps: last.reps, done: false } : { weight: 0, reps: 0, done: false });
+    saveState();
+    renderActiveExercises();
+  }
+
+  function deleteSet(entryIdx, setIdx) {
+    state.active.entries[entryIdx].sets.splice(setIdx, 1);
+    if (!state.active.entries[entryIdx].sets.length) {
+      // Letzten Satz gelöscht → wieder einen leeren anbieten.
+      state.active.entries[entryIdx].sets.push({ weight: 0, reps: 0, done: false });
+    }
+    saveState();
+    renderActiveExercises();
+    updateWorkoutHeader();
+  }
+
+  function toggleSetDone(entryIdx, setIdx) {
+    var set = state.active.entries[entryIdx].sets[setIdx];
+    set.done = !set.done;
+    saveState();
+    renderActiveExercises();
+    updateWorkoutHeader();
+    // Beim Abhaken: Satzpause automatisch starten.
+    if (set.done && state.settings.defaultRest > 0) startRest(state.settings.defaultRest);
+  }
+
+  function finishWorkout() {
+    if (!state.active) return;
+    var done = state.active.entries.some(function (en) { return en.sets.some(function (s) { return s.done; }); });
+    if (!done) {
+      modalConfirm({
+        title: "Kein Satz abgehakt",
+        message: "In diesem Training ist kein Satz als erledigt markiert. Trotzdem beenden (wird nicht gespeichert)?",
+        okText: "Beenden", danger: true,
+      }).then(function (ok) { if (ok) discardWorkout(true); });
+      return;
+    }
+    // Nur erledigte Sätze behalten; leere Übungen entfernen.
+    var w = state.active;
+    w.endedAt = Date.now();
+    w.entries = w.entries.map(function (en) {
+      return { exerciseId: en.exerciseId, sets: en.sets.filter(function (s) { return s.done; }) };
+    }).filter(function (en) { return en.sets.length; });
+    state.workouts.push(w);
+    state.active = null;
+    stopRest();
+    saveState();
+    renderWorkout();
+    snackbar("Training gespeichert · " + kgToDisplay(workoutVolume(w)) + " " + unitLabel() + " Volumen.");
+    switchTab("history");
+  }
+
+  function discardWorkout(silent) {
+    function doIt() {
+      state.active = null;
+      stopRest();
+      saveState();
+      renderWorkout();
+      if (!silent) snackbar("Training verworfen.");
+    }
+    if (silent) { doIt(); return; }
+    modalConfirm({
+      title: "Training verwerfen?",
+      message: "Das laufende Training wird gelöscht und nicht gespeichert.",
+      okText: "Verwerfen", danger: true,
+    }).then(function (ok) { if (ok) doIt(); });
+  }
+
+  // ---- Satzpausen-Timer ----
+  function startRest(seconds) {
+    restEndsAt = Date.now() + seconds * 1000;
+    restBeeped = false;
+    els.restTimer.hidden = false;
+    tickRest();
+    if (restTickTimer) clearInterval(restTickTimer);
+    restTickTimer = setInterval(tickRest, 250);
+  }
+  function tickRest() {
+    var rem = restRemaining(restEndsAt);
+    els.restRemaining.textContent = formatClock(rem);
+    els.restTimer.classList.toggle("ending", rem <= 5 && rem > 0);
+    if (rem <= 0 && !restBeeped) {
+      restBeeped = true;
+      beep();
+      els.restRemaining.textContent = "00:00";
+      // Kurz stehen lassen, dann ausblenden.
+      setTimeout(function () { if (restRemaining(restEndsAt) <= 0) stopRest(); }, 1500);
+    }
+  }
+  function adjustRest(delta) {
+    if (els.restTimer.hidden) return;
+    restEndsAt += delta * 1000;
+    restBeeped = false;
+    tickRest();
+  }
+  function stopRest() {
+    if (restTickTimer) { clearInterval(restTickTimer); restTickTimer = null; }
+    els.restTimer.hidden = true;
+    els.restTimer.classList.remove("ending");
+  }
+
+  /* ================= 6. Übungen ================= */
+
+  var editingExerciseId = null;
+
+  function fillMuscleSelect(sel, selected) {
+    sel.innerHTML = "";
+    MUSCLES.forEach(function (m) {
+      var o = document.createElement("option");
+      o.value = m; o.textContent = m;
+      sel.appendChild(o);
+    });
+    if (selected) sel.value = selected;
+  }
+
+  function fillExerciseSelect(sel) {
+    var prev = sel.value;
+    sel.innerHTML = "";
+    if (!state.exercises.length) {
+      var o = document.createElement("option");
+      o.value = ""; o.textContent = "— keine Übungen —";
+      sel.appendChild(o); sel.disabled = true; return;
+    }
+    sel.disabled = false;
+    var ph = document.createElement("option");
+    ph.value = ""; ph.textContent = "Übung wählen …";
+    sel.appendChild(ph);
+    var byMuscle = {};
+    state.exercises.forEach(function (e) { (byMuscle[e.muscle] = byMuscle[e.muscle] || []).push(e); });
+    MUSCLES.forEach(function (m) {
+      if (!byMuscle[m]) return;
+      var grp = document.createElement("optgroup"); grp.label = m;
+      byMuscle[m].sort(function (a, b) { return a.name.localeCompare(b.name, "de"); })
+        .forEach(function (e) {
+          var o = document.createElement("option"); o.value = e.id; o.textContent = e.name;
+          grp.appendChild(o);
+        });
+      sel.appendChild(grp);
+    });
+    if (prev) sel.value = prev;
+  }
+
+  function renderExercises() {
+    fillMuscleSelect(els.exerciseMuscle, editingExerciseId ? undefined : els.exerciseMuscle.value);
+    var list = els.exercisesList;
+    list.innerHTML = "";
+    var q = els.exerciseSearch.value.trim().toLowerCase();
+    var items = state.exercises.filter(function (e) {
+      if (!q) return true;
+      return (e.name + " " + e.muscle + " " + e.note).toLowerCase().indexOf(q) !== -1;
+    }).sort(function (a, b) { return a.name.localeCompare(b.name, "de"); });
+
+    if (!items.length) {
+      list.innerHTML = '<p class="muted">' + (q ? "Keine Treffer." : "Noch keine Übungen.") + "</p>";
+      return;
+    }
+    items.forEach(function (e) {
+      var row = document.createElement("div");
+      row.className = "ex-row" + (e.id === editingExerciseId ? " editing" : "");
+      row.innerHTML =
+        '<div class="ex-info">' +
+          '<div class="ex-name">' + escapeHtml(e.name) + '</div>' +
+          '<div class="ex-meta">' + escapeHtml(e.muscle) + (e.note ? " · " + escapeHtml(e.note) : "") + '</div>' +
+        '</div>' +
+        '<div class="ex-actions">' +
+          '<button class="icon-btn" data-act="edit" title="Bearbeiten">✎</button>' +
+          '<button class="icon-btn" data-act="delete" title="Löschen">🗑</button>' +
+        '</div>';
+      row.querySelector('[data-act="edit"]').addEventListener("click", function () { startEditExercise(e); });
+      row.querySelector('[data-act="delete"]').addEventListener("click", function () { deleteExercise(e); });
+      list.appendChild(row);
+    });
+  }
+
+  function saveExerciseForm(e) {
+    e.preventDefault();
+    var name = els.exerciseName.value.trim();
+    if (!name) return;
+    var muscle = els.exerciseMuscle.value;
+    var note = els.exerciseNote.value.trim();
+    if (editingExerciseId) {
+      var ex = exerciseById(editingExerciseId);
+      if (ex) { ex.name = name.slice(0, 120); ex.muscle = muscle; ex.note = note.slice(0, 300); }
+      cancelEditExercise();
+      snackbar("Übung aktualisiert.");
+    } else {
+      state.exercises.push({ id: uid(), name: name.slice(0, 120), muscle: muscle, note: note.slice(0, 300) });
+      snackbar("Übung hinzugefügt.");
+    }
+    saveState();
+    els.exerciseForm.reset();
+    fillMuscleSelect(els.exerciseMuscle);
+    renderExercises();
+  }
+
+  function startEditExercise(e) {
+    editingExerciseId = e.id;
+    els.exerciseName.value = e.name;
+    fillMuscleSelect(els.exerciseMuscle, e.muscle);
+    els.exerciseNote.value = e.note || "";
+    els.exerciseSubmitBtn.textContent = "Änderungen speichern";
+    els.exerciseCancelBtn.hidden = false;
+    els.exerciseName.focus();
+    renderExercises();
+  }
+  function cancelEditExercise() {
+    editingExerciseId = null;
+    els.exerciseForm.reset();
+    els.exerciseSubmitBtn.textContent = "Übung hinzufügen";
+    els.exerciseCancelBtn.hidden = true;
+    fillMuscleSelect(els.exerciseMuscle);
+    renderExercises();
+  }
+
+  function deleteExercise(e) {
+    var used = state.workouts.some(function (w) { return w.entries.some(function (en) { return en.exerciseId === e.id; }); }) ||
+      (state.active && state.active.entries.some(function (en) { return en.exerciseId === e.id; }));
+    var msg = used
+      ? "Diese Übung kommt in gespeicherten Trainings vor. Löschen entfernt sie aus der Bibliothek; vergangene Trainings behalten die Sätze, zeigen aber „(gelöschte Übung)“."
+      : "Übung „" + e.name + "“ wird gelöscht.";
+    modalConfirm({ title: "Übung löschen?", message: msg, okText: "Löschen", danger: true }).then(function (ok) {
+      if (!ok) return;
+      var idx = state.exercises.indexOf(e);
+      state.exercises = state.exercises.filter(function (x) { return x.id !== e.id; });
+      if (editingExerciseId === e.id) cancelEditExercise();
+      saveState();
+      renderExercises();
+      snackbar("Übung gelöscht.", function () {
+        if (idx < 0) idx = state.exercises.length;
+        state.exercises.splice(idx, 0, e);
+        saveState();
+        renderExercises();
+      });
+    });
+  }
+
+  /* ================= 7. Verlauf ================= */
+
+  function renderHistory() {
+    var list = els.historyList;
+    list.innerHTML = "";
+    var workouts = state.workouts.slice().sort(function (a, b) { return b.startedAt - a.startedAt; });
+    var totalVol = state.workouts.reduce(function (a, w) { return a + workoutVolume(w); }, 0);
+    els.historySummary.textContent = state.workouts.length
+      ? state.workouts.length + (state.workouts.length === 1 ? " Training" : " Trainings") +
+        " · gesamt " + kgToDisplay(totalVol) + " " + unitLabel() + " Volumen"
+      : "";
+
+    if (!workouts.length) {
+      list.innerHTML = '<p class="muted">Noch keine abgeschlossenen Trainings.</p>';
+      return;
+    }
+    workouts.forEach(function (w) {
+      var det = document.createElement("details");
+      det.className = "hist-card";
+      var dur = w.endedAt && w.startedAt ? formatClock((w.endedAt - w.startedAt) / 1000) : "–";
+      var setCount = w.entries.reduce(function (a, en) { return a + en.sets.length; }, 0);
+      var body = w.entries.map(function (en) {
+        var sets = en.sets.map(function (s) { return kgToDisplay(s.weight) + "×" + s.reps; }).join(", ");
+        return '<div class="hist-ex"><div class="hist-ex-name">' + escapeHtml(exerciseName(en.exerciseId)) +
+          '</div><div class="hist-sets">' + escapeHtml(sets) + " " + unitLabel() + "</div></div>";
+      }).join("");
+      det.innerHTML =
+        '<summary class="hist-summary">' +
+          '<div><div class="hist-date">' + escapeHtml(formatDateLong(w.date)) + '</div>' +
+          '<div class="hist-meta">' + w.entries.length + " Übungen · " + setCount + " Sätze · " +
+            kgToDisplay(workoutVolume(w)) + " " + unitLabel() + " · " + dur + "</div></div>" +
+          '<div class="hist-actions"><button class="icon-btn" data-act="del" title="Training löschen">🗑</button></div>' +
+        '</summary>' +
+        '<div class="hist-body">' + body + '</div>';
+      det.querySelector('[data-act="del"]').addEventListener("click", function (ev) {
+        ev.preventDefault(); ev.stopPropagation(); deleteWorkout(w);
+      });
+      list.appendChild(det);
+    });
+  }
+
+  function deleteWorkout(w) {
+    var idx = state.workouts.indexOf(w);
+    state.workouts = state.workouts.filter(function (x) { return x.id !== w.id; });
+    saveState();
+    renderHistory();
+    snackbar("Training gelöscht.", function () {
+      if (idx < 0) idx = state.workouts.length;
+      state.workouts.splice(idx, 0, w);
+      saveState();
+      renderHistory();
+    });
+  }
+
+  /* ================= 8. Statistik ================= */
+
+  function renderStats() {
+    // Chips
+    var totalWorkouts = state.workouts.length;
+    var totalVol = state.workouts.reduce(function (a, w) { return a + workoutVolume(w); }, 0);
+    var totalSets = state.workouts.reduce(function (a, w) {
+      return a + w.entries.reduce(function (b, en) { return b + en.sets.length; }, 0);
+    }, 0);
+    els.statsChips.innerHTML =
+      statChip(totalWorkouts, "Trainings") +
+      statChip(kgToDisplay(totalVol) + " " + unitLabel(), "Volumen gesamt") +
+      statChip(totalSets, "Sätze gesamt");
+
+    // Volumen-Chart (letzte 12 Trainings, chronologisch)
+    var recent = state.workouts.slice().sort(function (a, b) { return a.startedAt - b.startedAt; }).slice(-12);
+    renderBarChart(els.volumeChart, recent.map(function (w) {
+      return { label: shortDate(w.date), raw: workoutVolume(w), display: kgToDisplay(workoutVolume(w)) };
+    }), unitLabel());
+
+    // PR-Auswahl
+    fillStatsExerciseSelect();
+    renderPrDetail();
+  }
+
+  function statChip(num, label) {
+    return '<div class="stat-chip"><div class="num">' + escapeHtml(String(num)) + '</div><div class="lbl">' + escapeHtml(label) + '</div></div>';
+  }
+  function shortDate(iso) {
+    var d = new Date(iso + "T00:00:00");
+    if (isNaN(d)) return iso;
+    return d.toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+  }
+
+  function fillStatsExerciseSelect() {
+    var sel = els.prExercise;
+    var prev = sel.value || state.ui.lastStatsExerciseId;
+    sel.innerHTML = "";
+    // Nur Übungen anbieten, die in Trainings vorkommen.
+    var usedIds = {};
+    state.workouts.forEach(function (w) { w.entries.forEach(function (en) { usedIds[en.exerciseId] = true; }); });
+    var opts = state.exercises.filter(function (e) { return usedIds[e.id]; });
+    if (!opts.length) {
+      var o = document.createElement("option"); o.value = ""; o.textContent = "— noch keine Daten —";
+      sel.appendChild(o); sel.disabled = true; return;
+    }
+    sel.disabled = false;
+    opts.sort(function (a, b) { return a.name.localeCompare(b.name, "de"); }).forEach(function (e) {
+      var o = document.createElement("option"); o.value = e.id; o.textContent = e.name; sel.appendChild(o);
+    });
+    if (prev && opts.some(function (e) { return e.id === prev; })) sel.value = prev;
+  }
+
+  function renderPrDetail() {
+    var id = els.prExercise.value;
+    if (!id) { els.prDetail.innerHTML = ""; els.est1rmChart.innerHTML = '<p class="chart-empty">Noch keine Daten.</p>'; return; }
+    state.ui.lastStatsExerciseId = id;
+    var pr = exercisePRs(state.workouts, id);
+    els.prDetail.innerHTML =
+      statChip(kgToDisplay(pr.maxWeight) + " " + unitLabel(), "Bestes Gewicht") +
+      statChip(kgToDisplay(pr.best1RM) + " " + unitLabel(), "Bestes 1RM (gesch.)") +
+      statChip(kgToDisplay(pr.maxVolumeSession) + " " + unitLabel(), "Bestes Volumen (1×)");
+    var series = est1RMSeries(state.workouts, id).slice(-12);
+    renderBarChart(els.est1rmChart, series.map(function (p) {
+      return { label: shortDate(p.date), raw: p.value, display: kgToDisplay(p.value) };
+    }), unitLabel());
+  }
+
+  // Inline-SVG-freies Balkendiagramm (reine divs). items: {label, raw, display}
+  function renderBarChart(container, items, unit) {
+    container.innerHTML = "";
+    if (!items.length) { container.innerHTML = '<p class="chart-empty">Noch keine Daten.</p>'; return; }
+    var max = items.reduce(function (a, it) { return Math.max(a, it.raw); }, 0) || 1;
+    items.forEach(function (it) {
+      var col = document.createElement("div");
+      col.className = "bar-col";
+      var h = Math.max(2, Math.round((it.raw / max) * 130));
+      col.innerHTML =
+        '<div class="bar-val">' + escapeHtml(String(it.display)) + '</div>' +
+        '<div class="bar" style="height:' + h + 'px"></div>' +
+        '<div class="bar-lbl">' + escapeHtml(it.label) + '</div>';
+      col.title = it.display + " " + unit + " (" + it.label + ")";
+      container.appendChild(col);
+    });
+  }
+
+  /* ================= 9. Einstellungen & Daten ================= */
+
+  function fillSettings() {
+    els.unitSelect.value = state.settings.unit;
+    els.defaultRest.value = state.settings.defaultRest;
+    els.soundOn.checked = state.settings.sound;
+  }
+  function saveTrainingSettings(e) {
+    e.preventDefault();
+    state.settings.unit = els.unitSelect.value === "lb" ? "lb" : "kg";
+    state.settings.defaultRest = clampInt(els.defaultRest.value, 0, 900, 90);
+    state.settings.sound = els.soundOn.checked;
+    saveState();
+    fillSettings();
+    els.trainingSettingsStatus.textContent = "Gespeichert.";
+    // Einheit beeinflusst Anzeige überall.
+    renderWorkout();
+  }
+
+  function exportJson() {
+    var data = JSON.stringify(state, null, 2);
+    var blob = new Blob([data], { type: "application/json" });
+    var url = URL.createObjectURL(blob);
+    var a = document.createElement("a");
+    a.href = url; a.download = "krafttraining-" + todayIso() + ".json";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+    els.dataStatus.textContent = "Exportiert.";
+  }
+  function importJson(file) {
+    var reader = new FileReader();
+    reader.onload = function () {
+      try {
+        var parsed = JSON.parse(String(reader.result));
+        modalConfirm({
+          title: "Import ersetzt deine Daten",
+          message: "Übungen, Trainings und Einstellungen werden durch die Datei ersetzt. Fortfahren?",
+          okText: "Importieren", danger: true,
+        }).then(function (ok) {
+          if (!ok) return;
+          state = migrate(parsed);
+          saveState();
+          refreshAll();
+          els.dataStatus.textContent = "Import erfolgreich: " +
+            state.exercises.length + " Übungen, " + state.workouts.length + " Trainings.";
+        });
+      } catch (e) { els.dataStatus.textContent = "Import fehlgeschlagen: keine gültige JSON-Datei."; }
+    };
+    reader.readAsText(file);
+  }
+  function resetAll() {
+    modalConfirm({
+      title: "Wirklich alles löschen?",
+      message: "Alle Übungen, Trainings und Einstellungen dieser App werden dauerhaft gelöscht.",
+      okText: "Alles löschen", danger: true,
+    }).then(function (ok) {
+      if (!ok) return;
+      state = defaultState();
+      state.exercises = seedExercises();
+      saveState();
+      refreshAll();
+      snackbar("Alles zurückgesetzt.");
+    });
+  }
+
+  function refreshAll() {
+    fillSettings();
+    renderWorkout();
+    renderExercises();
+    renderHistory();
+    renderStats();
+  }
+
+  /* ================= 10. Event-Verdrahtung & Start ================= */
+
+  function cacheEls() {
+    [
+      "snackbar", "modalOverlay:modal-overlay",
+      "workoutIdle:workout-idle", "workoutActive:workout-active", "lastWorkoutNote:last-workout-note",
+      "startWorkoutBtn:start-workout-btn", "finishWorkoutBtn:finish-workout-btn", "cancelWorkoutBtn:cancel-workout-btn",
+      "workoutTitle:workout-title", "workoutTimer:workout-timer", "workoutVolume:workout-volume",
+      "workoutExercises:workout-exercises", "addExerciseSelect:add-exercise-select", "addExerciseBtn:add-exercise-btn",
+      "restTimer:rest-timer", "restRemaining:rest-remaining", "restMinus:rest-minus", "restPlus:rest-plus", "restSkip:rest-skip",
+      "exerciseForm:exercise-form", "exerciseName:exercise-name", "exerciseMuscle:exercise-muscle",
+      "exerciseNote:exercise-note", "exerciseSubmitBtn:exercise-submit-btn", "exerciseCancelBtn:exercise-cancel-btn",
+      "exerciseSearch:exercise-search", "exercisesList:exercises-list",
+      "historySummary:history-summary", "historyList:history-list",
+      "statsChips:stats-chips", "volumeChart:volume-chart", "prExercise:pr-exercise", "prDetail:pr-detail", "est1rmChart:est1rm-chart",
+      "trainingSettingsForm:training-settings-form", "unitSelect:unit-select", "defaultRest:default-rest", "soundOn:sound-on",
+      "trainingSettingsStatus:training-settings-status",
+      "exportBtn:export-btn", "importFile:import-file", "dataStatus:data-status", "resetBtn:reset-btn",
+    ].forEach(function (spec) {
+      var parts = spec.split(":"); els[parts[0]] = $(parts[1] || parts[0]);
+    });
+  }
+
+  function wireEvents() {
+    document.querySelectorAll(".tab-btn").forEach(function (b) {
+      b.addEventListener("click", function () { switchTab(b.getAttribute("data-tab")); });
+    });
+    document.querySelectorAll("[data-theme-btn]").forEach(function (b) {
+      b.addEventListener("click", function () { setTheme(b.getAttribute("data-theme-btn")); });
+    });
+    if (window.matchMedia) {
+      window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", function () {
+        if (getTheme() === "auto") applyTheme("auto");
+      });
+    }
+
+    // Training
+    els.startWorkoutBtn.addEventListener("click", startWorkout);
+    els.finishWorkoutBtn.addEventListener("click", finishWorkout);
+    els.cancelWorkoutBtn.addEventListener("click", function () { discardWorkout(false); });
+    els.addExerciseBtn.addEventListener("click", addActiveExercise);
+    els.restMinus.addEventListener("click", function () { adjustRest(-15); });
+    els.restPlus.addEventListener("click", function () { adjustRest(15); });
+    els.restSkip.addEventListener("click", stopRest);
+
+    // Übungen
+    els.exerciseForm.addEventListener("submit", saveExerciseForm);
+    els.exerciseCancelBtn.addEventListener("click", cancelEditExercise);
+    els.exerciseSearch.addEventListener("input", renderExercises);
+
+    // Statistik
+    els.prExercise.addEventListener("change", function () { saveState(); renderPrDetail(); });
+
+    // Einstellungen
+    els.trainingSettingsForm.addEventListener("submit", saveTrainingSettings);
+    els.exportBtn.addEventListener("click", exportJson);
+    els.importFile.addEventListener("change", function (e) {
+      if (e.target.files && e.target.files[0]) importJson(e.target.files[0]);
+      e.target.value = "";
+    });
+    els.resetBtn.addEventListener("click", resetAll);
+
+    // Beim Verlassen/Verstecken Timer ticken lassen bzw. beim Zurückkehren neu zeichnen.
+    document.addEventListener("visibilitychange", function () {
+      if (!document.hidden) {
+        if (state.active) { updateWorkoutHeader(); }
+        if (!els.restTimer.hidden) tickRest();
+      }
+    });
+  }
+
+  function init() {
+    loadState();
+    cacheEls();
+    applyTheme(getTheme());
+    fillMuscleSelect(els.exerciseMuscle);
+    wireEvents();
+    refreshAll();
+  }
+
+  if (typeof document !== "undefined") {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
+    else init();
+  }
+
+  // Für Tests: reine Logik exportieren, wenn in Node geladen (ohne DOM).
+  if (typeof module !== "undefined" && module.exports) {
+    module.exports = {
+      defaultState: defaultState, migrate: migrate, normalizeWorkout: normalizeWorkout,
+      workoutVolume: workoutVolume, estimate1RM: estimate1RM, exercisePRs: exercisePRs,
+      est1RMSeries: est1RMSeries, restRemaining: restRemaining,
+      clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,
+      MUSCLES: MUSCLES,
+    };
+  }
+})();

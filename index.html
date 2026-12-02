@@ -115,6 +115,14 @@
       <!-- Mini-Stats aus den lokal gespeicherten Tracker-Daten (nur lesend, defensiv) -->
       <span class="app-stats" id="study-stats" hidden></span>
     </a>
+
+    <a class="app-tile" href="apps/strength/index.html">
+      <img class="icon" src="apps/strength/icon.svg" alt="" aria-hidden="true" />
+      <span class="app-name">🏋️ Krafttraining</span>
+      <span class="app-desc">Workouts, Sätze/Wiederholungen/Gewicht, Satzpausen-Timer, Verlauf &amp; Statistik.</span>
+      <!-- Mini-Stats aus den lokal gespeicherten Krafttraining-Daten (nur lesend, defensiv) -->
+      <span class="app-stats" id="strength-stats" hidden></span>
+    </a>
   </main>
 
   <section class="account" id="account" aria-label="Konto / Synchronisierung">
@@ -347,6 +355,56 @@
       }
 
       if (!bits.length) return;           // nichts Sinnvolles → Kachel unverändert
+      el.textContent = bits.join(" · ");
+      el.hidden = false;
+    })();
+  </script>
+
+  <script>
+    /* Mini-Stats auf der Krafttraining-Kachel.
+       Liest die lokal gespeicherten Daten (Key "strength-v1") NUR LESEND und
+       zeigt eine kurze Zusammenfassung („Letztes Training vor 2 Tagen · 8 Trainings").
+       Streng defensiv: fehlende/kaputte Daten → gar nichts anzeigen. */
+    (function () {
+      "use strict";
+      var el = document.getElementById("strength-stats");
+      if (!el) return;
+
+      function isoOf(d) {
+        return d.getFullYear() + "-" +
+          String(d.getMonth() + 1).padStart(2, "0") + "-" +
+          String(d.getDate()).padStart(2, "0");
+      }
+      function daysBetween(aIso, bIso) {
+        return Math.round((new Date(bIso + "T00:00:00") - new Date(aIso + "T00:00:00")) / 86400000);
+      }
+
+      var data;
+      try {
+        var raw = localStorage.getItem("strength-v1");
+        if (!raw) return;
+        data = JSON.parse(raw);
+      } catch (e) { return; }
+      if (!data || typeof data !== "object") return;
+
+      var workouts = Array.isArray(data.workouts) ? data.workouts : [];
+      var bits = [];
+
+      if (workouts.length > 0) {
+        bits.push(workouts.length + (workouts.length === 1 ? " Training" : " Trainings"));
+        // Jüngstes Trainingsdatum finden.
+        var latest = null;
+        workouts.forEach(function (w) {
+          if (w && typeof w.date === "string" && (!latest || w.date > latest)) latest = w.date;
+        });
+        if (latest) {
+          var diff = daysBetween(latest, isoOf(new Date()));
+          var when = diff <= 0 ? "heute" : diff === 1 ? "gestern" : "vor " + diff + " Tagen";
+          bits.unshift("zuletzt " + when);
+        }
+      }
+
+      if (!bits.length) return;
       el.textContent = bits.join(" · ");
       el.hidden = false;
     })();

@@ -1,0 +1,143 @@
+/* ============================================================
+   Tests für die Krafttraining-App (apps/strength/app.js)
+   Ausführen:  node tests/strength.test.mjs
+   Kein Framework nötig — reines Node (>=18).
+
+   Lädt die ECHTE app.js (über module.exports, ohne UI) und prüft die reine
+   Logik direkt am Produktionscode — kein Spiegeln, kein Drift.
+   ============================================================ */
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+
+const require = createRequire(import.meta.url);
+const here = path.dirname(fileURLToPath(import.meta.url));
+const app = require(path.join(here, "..", "apps", "strength", "app.js"));
+
+let passed = 0, failed = 0;
+function ok(cond, label) { if (cond) passed++; else { failed++; console.error(`✗ ${label}`); } }
+function eq(actual, expected, label) {
+  const a = JSON.stringify(actual), e = JSON.stringify(expected);
+  if (a === e) passed++; else { failed++; console.error(`✗ ${label}\n    erwartet: ${e}\n    erhalten: ${a}`); }
+}
+
+/* ---- escapeHtml ---- */
+eq(app.escapeHtml('<b>"x" & \'y\'</b>'),
+  "&lt;b&gt;&quot;x&quot; &amp; &#39;y&#39;&lt;/b&gt;", "escapeHtml maskiert Sonderzeichen");
+
+/* ---- clampInt / toNum ---- */
+eq(app.clampInt(9999, 0, 900, 90), 900, "clampInt begrenzt nach oben");
+eq(app.clampInt(-5, 0, 900, 90), 0, "clampInt begrenzt nach unten");
+eq(app.clampInt("abc", 0, 900, 90), 90, "clampInt Fallback bei Unsinn");
+eq(app.toNum(-3, 0), 0, "toNum: negative Werte -> fallback");
+eq(app.toNum("42.5", 0), 42.5, "toNum: parst Kommazahl");
+
+/* ---- formatClock ---- */
+eq(app.formatClock(0), "00:00", "formatClock 0");
+eq(app.formatClock(90), "01:30", "formatClock 90s");
+eq(app.formatClock(3599), "59:59", "formatClock 59:59");
+eq(app.formatClock(-5), "00:00", "formatClock negativ -> 00:00");
+
+/* ---- estimate1RM (Epley) ---- */
+eq(app.estimate1RM(100, 1), 100, "1RM bei 1 Wdh. = Gewicht");
+eq(app.estimate1RM(100, 10), 133.3, "1RM Epley 100kg x10 = 133.3");
+eq(app.estimate1RM(0, 5), 0, "1RM: Gewicht 0 -> 0");
+eq(app.estimate1RM(80, 0), 0, "1RM: 0 Wdh. -> 0");
+ok(app.estimate1RM(100, 5) > app.estimate1RM(100, 3), "1RM: mehr Wdh. -> höheres geschätztes 1RM");
+
+/* ---- workoutVolume (nur erledigte Sätze) ---- */
+const w1 = {
+  entries: [
+    { exerciseId: "e1", sets: [
+      { weight: 100, reps: 5, done: true },   // 500
+      { weight: 100, reps: 5, done: true },   // 500
+      { weight: 100, reps: 5, done: false },  // zählt nicht
+    ] },
+    { exerciseId: "e2", sets: [
+      { weight: 50, reps: 10, done: true },    // 500
+    ] },
+  ],
+};
+eq(app.workoutVolume(w1), 1500, "workoutVolume summiert nur erledigte Sätze (500+500+500)");
+eq(app.workoutVolume({ entries: [] }), 0, "workoutVolume leeres Workout = 0");
+eq(app.workoutVolume(null), 0, "workoutVolume null = 0");
+
+/* ---- exercisePRs ---- */
+const workouts = [
+  { date: "2026-01-01", entries: [
+    { exerciseId: "e1", sets: [
+      { weight: 80, reps: 5, done: true },     // 1RM ~93.3, vol 400
+      { weight: 90, reps: 3, done: true },     // 1RM ~99.0, vol 270
+    ] },
+  ] },
+  { date: "2026-01-08", entries: [
+    { exerciseId: "e1", sets: [
+      { weight: 100, reps: 1, done: true },    // 1RM 100, vol 100
+      { weight: 85, reps: 5, done: false },    // nicht erledigt
+    ] },
+    { exerciseId: "e2", sets: [ { weight: 60, reps: 10, done: true } ] },
+  ] },
+];
+const pr = app.exercisePRs(workouts, "e1");
+eq(pr.maxWeight, 100, "PR: schwerstes Gewicht = 100");
+eq(pr.best1RM, 100, "PR: bestes 1RM = 100 (1x100)");
+eq(pr.maxVolumeSession, 670, "PR: bestes Einzeltraining-Volumen e1 = 400+270");
+const prEmpty = app.exercisePRs(workouts, "unknown");
+eq(prEmpty, { maxWeight: 0, best1RM: 0, maxVolumeSession: 0 }, "PR: unbekannte Übung -> Nullen");
+
+/* ---- est1RMSeries ---- */
+const series = app.est1RMSeries(workouts, "e1");
+eq(series.length, 2, "est1RMSeries: zwei Einheiten mit e1-Daten");
+eq(series[0].date, "2026-01-01", "est1RMSeries: chronologisch, erste Einheit");
+ok(series[1].value === 100, "est1RMSeries: zweite Einheit bestes 1RM = 100");
+eq(app.est1RMSeries(workouts, "e2").length, 1, "est1RMSeries: e2 nur in einer Einheit");
+
+/* ---- restRemaining (Ziel-Timestamp) ---- */
+const now = 1_000_000;
+eq(app.restRemaining(now + 90_000, now), 90, "restRemaining: 90s übrig");
+eq(app.restRemaining(now - 5_000, now), 0, "restRemaining: abgelaufen -> 0");
+eq(app.restRemaining(now + 1_500, now), 2, "restRemaining: rundet auf (ceil)");
+
+/* ---- migrate: Robustheit & Seeding ---- */
+const seeded = app.migrate(null);
+ok(seeded.exercises.length >= 6, "migrate(null): Standardübungen vorbefüllt");
+eq(seeded.workouts, [], "migrate(null): keine Workouts");
+eq(seeded.settings.unit, "kg", "migrate(null): Default-Einheit kg");
+eq(seeded.settings.defaultRest, 90, "migrate(null): Default-Pause 90s");
+
+// Bewusst leere Bibliothek bleibt leer (Nutzer hat alles gelöscht).
+const emptyLib = app.migrate({ exercises: [] });
+eq(emptyLib.exercises.length, 0, "migrate: leere exercises bleibt leer (kein Re-Seeding)");
+
+// Kaputte Settings werden geklemmt / korrigiert.
+const m2 = app.migrate({ exercises: [], settings: { unit: "stone", defaultRest: 99999, sound: false } });
+eq(m2.settings.unit, "kg", "migrate: unbekannte Einheit -> kg");
+eq(m2.settings.defaultRest, 900, "migrate: defaultRest geklemmt");
+eq(m2.settings.sound, false, "migrate: sound=false bleibt erhalten");
+
+// Workout mit unbekannter exerciseId wird verworfen; leeres Workout fällt raus.
+const m3 = app.migrate({
+  exercises: [{ id: "e1", name: "Bankdrücken", muscle: "Brust" }],
+  workouts: [
+    { id: "w1", date: "2026-01-01", entries: [
+      { exerciseId: "e1", sets: [{ weight: 100, reps: 5, done: true }] },
+      { exerciseId: "GHOST", sets: [{ weight: 50, reps: 5, done: true }] },
+    ] },
+    { id: "w2", date: "2026-01-02", entries: [ { exerciseId: "GHOST", sets: [] } ] },
+  ],
+});
+eq(m3.workouts.length, 1, "migrate: leeres Workout (nur Geister-Übung) verworfen");
+eq(m3.workouts[0].entries.length, 1, "migrate: Geister-Eintrag entfernt, gültiger bleibt");
+
+// Negative/Unsinnswerte in Sätzen werden normalisiert.
+const m4 = app.migrate({
+  exercises: [{ id: "e1", name: "X", muscle: "Brust" }],
+  workouts: [{ id: "w", date: "2026-01-01", entries: [
+    { exerciseId: "e1", sets: [{ weight: -20, reps: -3, done: "yes" }] },
+  ] }],
+});
+eq(m4.workouts[0].entries[0].sets[0], { weight: 0, reps: 0, done: true }, "migrate: Satz-Werte normalisiert");
+
+/* ---- Ergebnis ---- */
+console.log(`\nKrafttraining-Tests: ${passed} ok, ${failed} fehlgeschlagen`);
+process.exit(failed ? 1 : 0);

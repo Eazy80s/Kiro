@@ -40,9 +40,16 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   übernehmen die Session automatisch. Die Studien-Tracker-Kachel zeigt zudem
   **Mini-Stats** aus den lokal gespeicherten Daten (z. B. „3 Module aktiv ·
   nächste Prüfung in 5 Tagen"; nur lesend, ohne Daten bleibt die Kachel schlicht).
+  Die Krafttraining-Kachel zeigt analog „zuletzt vor 2 Tagen · 8 Trainings".
 - **App #1 – Studien-Tracker:** `apps/study/` (eigenständige PWA mit eigenem
   `app.js`, `styles.css`, `manifest.webmanifest`, `sw.js`, Icons). Oben links
   führt **„← Apps"** zurück zum Launcher.
+- **App #2 – Krafttraining:** `apps/strength/` (eigenständige PWA). Krafttraining
+  protokollieren: **Übungsbibliothek** (vorbefüllt), **Training** mit Sätzen
+  (Gewicht × Wiederholungen, abhaken), **Satzpausen-Timer** mit Signalton,
+  **Verlauf** und **Statistik** (Gesamtvolumen, persönliche Rekorde, geschätztes
+  1RM nach Epley, Balken-Charts). Einheit **kg/lb** umschaltbar. **Rein lokal**
+  (localStorage); Geräte-Sync ist als spätere Ausbaustufe vorgesehen.
 - **Geteilt:** `apps/shared/supabase-config.js` — eine Supabase-Konfiguration für
   Launcher und Apps. Die Anmelde-Session liegt origin-weit im Browser, deshalb
   genügt ein Login im Launcher; die Apps synchronisieren dann ihre eigenen Daten.
@@ -52,8 +59,9 @@ Weitere Apps kommen später als eigene Ordner unter `apps/` dazu.
 ## Starten (lokal)
 
 1. Repository herunterladen oder klonen.
-2. **`index.html`** (Wurzel) doppelklicken → Launcher öffnet sich, von dort den
-   Studien-Tracker starten. Oder direkt **`apps/study/index.html`** öffnen.
+2. **`index.html`** (Wurzel) doppelklicken → Launcher öffnet sich, von dort eine
+   App starten. Oder direkt **`apps/study/index.html`** bzw.
+   **`apps/strength/index.html`** öffnen.
 
 Kein Build, keine Abhängigkeiten.
 
@@ -107,6 +115,7 @@ npm run test:all      # alles
 
 - `tests/logic.test.js` – Rechenlogik (Fortschritt, GPA, Teilnoten, Wiederholungen, Streak …).
 - `tests/security.test.mjs` – lädt **die echte `app.js`** (per `node:vm` mit DOM-Stubs) und prüft `escapeHtml`, `sanitizeUrl`, `sanitizeHexColor` und `migrate` direkt am Produktionscode (kein Spiegeln → kein Drift).
+- `tests/strength.test.mjs` – lädt **die echte `apps/strength/app.js`** und prüft Gesamtvolumen, 1RM-Schätzung (Epley), persönliche Rekorde, Satzpausen-Timer und `migrate` direkt am Produktionscode (`npm run test:strength`).
 
 Bei jedem Push laufen beide Tests automatisch über GitHub Actions.
 
@@ -119,10 +128,15 @@ Bei jedem Push laufen beide Tests automatisch über GitHub Actions.
 | `apps/study/styles.css` | Styling (hell/dunkel über CSS-Variablen) |
 | `apps/study/app.js` | Gesamte Logik (gekapselt in einem IIFE, in klar benannte Abschnitte gegliedert) |
 | `apps/study/manifest.webmanifest`, `apps/study/sw.js`, `apps/study/icon*` | PWA (installierbar/offline) |
+| `apps/strength/index.html` | Krafttraining: Struktur & Layout |
+| `apps/strength/styles.css` | Styling (hell/dunkel, gemeinsamer Theme-Schlüssel) |
+| `apps/strength/app.js` | Gesamte Logik der Krafttraining-App (IIFE; Volumen, 1RM, PRs, Satzpausen-Timer) |
+| `apps/strength/manifest.webmanifest`, `apps/strength/sw.js`, `apps/strength/icon*` | PWA (installierbar/offline) |
 | `apps/shared/supabase-config.js` | Supabase-Zugangsdaten, von Launcher **und** Apps gemeinsam genutzt (Platzhalter — selbst ausfüllen) |
 | `supabase-setup.sql` | Einmaliges SQL-Setup für dein Supabase-Projekt |
 | `tests/logic.test.js` | Automatisierte Tests der Rechenlogik |
 | `tests/security.test.mjs` | Sicherheits-/Migrationstests gegen die echte `app.js` |
+| `tests/strength.test.mjs` | Logik-/Migrationstests der Krafttraining-App (Volumen, 1RM, PRs, Timer) gegen die echte `app.js` |
 
 ## Lizenz
 

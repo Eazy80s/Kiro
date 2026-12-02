@@ -17,6 +17,8 @@ jobs:
           node-version: 20
       - name: Logik-Tests ausführen
         run: npm test
+      - name: Krafttraining-Tests ausführen
+        run: npm run test:strength
       - name: Chrome einrichten
         uses: browser-actions/setup-chrome@v1
         id: setup-chrome

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Krafttraining</title>
+
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#ea580c" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Krafttraining" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+
+  <link rel="stylesheet" href="styles.css" />
+  <script>
+    // Theme früh setzen (gleicher Schlüssel wie Launcher & andere Apps).
+    (function () {
+      try {
+        var t = localStorage.getItem("study-tracker-theme") || "auto";
+        var dark = t === "dark" || (t === "auto" && window.matchMedia &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <a class="app-back" href="../../index.html" title="Zurück zum Startmenü" aria-label="Zurück zum Startmenü">
+        <span aria-hidden="true">←</span> Apps
+      </a>
+      <h1 class="brand">🏋️ Kraft-<br />training</h1>
+      <nav class="tabs" role="tablist" aria-label="Hauptbereiche">
+        <button id="tab-workout" class="tab-btn active" data-tab="workout" role="tab" aria-selected="true" aria-controls="workout">Training</button>
+        <button id="tab-exercises" class="tab-btn" data-tab="exercises" role="tab" aria-selected="false" aria-controls="exercises">Übungen</button>
+        <button id="tab-history" class="tab-btn" data-tab="history" role="tab" aria-selected="false" aria-controls="history">Verlauf</button>
+        <button id="tab-stats" class="tab-btn" data-tab="stats" role="tab" aria-selected="false" aria-controls="stats">Statistik</button>
+        <button id="tab-settings" class="tab-btn" data-tab="settings" role="tab" aria-selected="false" aria-controls="settings">Einstellungen</button>
+      </nav>
+    </aside>
+
+    <main>
+    <!-- TRAINING -->
+    <section id="workout" class="tab-panel active" role="tabpanel" aria-labelledby="tab-workout" tabindex="0">
+      <!-- Kein aktives Training -->
+      <div id="workout-idle" class="workout-idle">
+        <h2>Training</h2>
+        <p class="muted" id="last-workout-note"></p>
+        <button id="start-workout-btn" class="primary-btn big">Training starten</button>
+      </div>
+
+      <!-- Aktives Training -->
+      <div id="workout-active" class="workout-active" hidden>
+        <div class="workout-head">
+          <div>
+            <h2 id="workout-title">Training läuft</h2>
+            <p class="muted"><span id="workout-timer">00:00</span> · <span id="workout-volume">0 kg Volumen</span></p>
+          </div>
+          <button id="finish-workout-btn" class="primary-btn">Beenden</button>
+        </div>
+
+        <div id="workout-exercises" class="workout-exercises"></div>
+
+        <div class="add-exercise-row">
+          <select id="add-exercise-select" aria-label="Übung hinzufügen"></select>
+          <button id="add-exercise-btn" class="secondary-btn">+ Übung</button>
+        </div>
+        <button id="cancel-workout-btn" class="ghost-btn danger-ghost">Training verwerfen</button>
+      </div>
+
+      <!-- Satzpausen-Timer (schwebend, nur während Pause sichtbar) -->
+      <div id="rest-timer" class="rest-timer" hidden>
+        <div class="rest-timer-inner">
+          <span class="rest-label">Satzpause</span>
+          <span id="rest-remaining" class="rest-remaining">01:30</span>
+          <div class="rest-actions">
+            <button id="rest-minus" class="icon-btn" title="−15 s">−15</button>
+            <button id="rest-plus" class="icon-btn" title="+15 s">+15</button>
+            <button id="rest-skip" class="secondary-btn">Überspringen</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ÜBUNGEN -->
+    <section id="exercises" class="tab-panel" role="tabpanel" aria-labelledby="tab-exercises" tabindex="0">
+      <h2>Übungen</h2>
+      <form id="exercise-form" class="card-form">
+        <div class="form-row">
+          <label>Name
+            <input type="text" id="exercise-name" placeholder="z. B. Bankdrücken" required maxlength="80" />
+          </label>
+          <label>Muskelgruppe
+            <select id="exercise-muscle"></select>
+          </label>
+        </div>
+        <label>Notiz (optional)
+          <input type="text" id="exercise-note" placeholder="z. B. Langhantel, breiter Griff" maxlength="200" />
+        </label>
+        <div class="card-form-actions">
+          <button type="submit" class="primary-btn" id="exercise-submit-btn">Übung hinzufügen</button>
+          <button type="button" id="exercise-cancel-btn" class="secondary-btn" hidden>Abbrechen</button>
+        </div>
+      </form>
+      <input type="search" id="exercise-search" class="card-search" placeholder="🔍 Übungen durchsuchen …" aria-label="Übungen durchsuchen" />
+      <div id="exercises-list" class="exercises-list"></div>
+    </section>
+
+    <!-- VERLAUF -->
+    <section id="history" class="tab-panel" role="tabpanel" aria-labelledby="tab-history" tabindex="0">
+      <h2>Verlauf</h2>
+      <p id="history-summary" class="muted"></p>
+      <div id="history-list" class="history-list"></div>
+    </section>
+
+    <!-- STATISTIK -->
+    <section id="stats" class="tab-panel" role="tabpanel" aria-labelledby="tab-stats" tabindex="0">
+      <h2>Statistik</h2>
+      <div class="stats-chips" id="stats-chips"></div>
+
+      <h3>Gesamtvolumen (letzte Trainings)</h3>
+      <div class="chart-card">
+        <div id="volume-chart" class="bar-chart"></div>
+      </div>
+
+      <h3>Persönliche Rekorde</h3>
+      <div class="pr-controls">
+        <label for="pr-exercise" class="muted">Übung:</label>
+        <select id="pr-exercise" aria-label="Übung für Rekorde"></select>
+      </div>
+      <div id="pr-detail" class="pr-detail"></div>
+      <div class="chart-card">
+        <div id="est1rm-chart" class="bar-chart"></div>
+      </div>
+    </section>
+
+    <!-- EINSTELLUNGEN -->
+    <section id="settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-settings" tabindex="0">
+      <details class="settings-group" open>
+        <summary>Darstellung</summary>
+        <p class="muted">Erscheinungsbild (geteilt mit den anderen Apps).</p>
+        <div class="theme-switch">
+          <button data-theme-btn="light" class="ghost-btn">☀️ Hell</button>
+          <button data-theme-btn="dark" class="ghost-btn">🌙 Dunkel</button>
+          <button data-theme-btn="auto" class="ghost-btn">🖥️ Automatisch</button>
+        </div>
+      </details>
+
+      <details class="settings-group" open>
+        <summary>Training</summary>
+        <form id="training-settings-form" class="pomo-settings">
+          <label>Einheit
+            <select id="unit-select">
+              <option value="kg">kg</option>
+              <option value="lb">lb</option>
+            </select>
+          </label>
+          <label>Standard-Satzpause (Sek.) <input type="number" id="default-rest" min="0" max="900" step="5" /></label>
+          <label class="check-label"><input type="checkbox" id="sound-on" /> Ton am Pausenende</label>
+          <button type="submit" class="primary-btn">Speichern</button>
+        </form>
+        <p id="training-settings-status" class="muted"></p>
+      </details>
+
+      <details class="settings-group">
+        <summary>Daten (Export / Import)</summary>
+        <p class="muted">Sichere Übungen, Trainings und Einstellungen als <code>.json</code> oder spiele eine Sicherung wieder ein.</p>
+        <div class="data-actions">
+          <button id="export-btn" class="primary-btn">Exportieren (.json)</button>
+          <label class="primary-btn file-label">
+            Importieren (.json)
+            <input type="file" id="import-file" accept="application/json,.json" hidden />
+          </label>
+        </div>
+        <p id="data-status" class="muted"></p>
+      </details>
+
+      <details class="settings-group">
+        <summary>Zurücksetzen</summary>
+        <p class="muted">Löscht alle Übungen, Trainings und Einstellungen dieser App dauerhaft in diesem Browser.</p>
+        <button id="reset-btn" class="danger-btn">Alles löschen</button>
+      </details>
+    </section>
+    </main>
+  </div>
+
+  <div id="snackbar" class="snackbar" role="status" aria-live="polite"></div>
+
+  <div id="modal-overlay" class="modal-overlay" hidden>
+    <div id="modal-box" class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <h2 id="modal-title" class="modal-title"></h2>
+      <p id="modal-message" class="modal-message"></p>
+      <input type="text" id="modal-input" class="modal-input" hidden />
+      <div id="modal-actions" class="modal-actions"></div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").then((reg) => {
+          setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
+        }).catch(() => {});
+        let reloaded = false;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (reloaded) return; reloaded = true; window.location.reload();
+        });
+      });
+    }
+  </script>
+</body>
+</html>

@@ -326,8 +326,10 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .focus-foot { display: flex; justify-content: center; gap: 18px; color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; padding-top: 8px; }
 
 /* ---- #3: Konfetti beim Training-Beenden ---- */
+/* Über ALLEM (Fokus-Overlay 80, Modal 70, Snackbar 60), damit es auch auf dem
+   Fokus-Abschluss-Screen sichtbar ist. Nicht interaktiv. */
 .confetti-canvas {
-  position: fixed; inset: 0; z-index: 90; pointer-events: none;
+  position: fixed; inset: 0; z-index: 120; pointer-events: none;
 }
 
 /* ---- Responsive ---- */

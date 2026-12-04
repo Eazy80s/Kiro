@@ -449,10 +449,16 @@
     catch (e) { return false; }
   }
 
+  // Verhindert doppeltes Feiern (z. B. Fokus-Abschluss + späterer „Beenden“-Klick).
+  var celebratedForActiveId = null;
+
   function celebrateFinish() {
-    soundFinish();
-    if (prefersReducedMotion()) return;
-    runConfetti();
+    // Pro Training nur einmal feiern.
+    var id = state.active ? state.active.id : null;
+    if (id && celebratedForActiveId === id) return;
+    celebratedForActiveId = id;
+    soundFinish();                 // Melodie
+    if (!prefersReducedMotion()) runConfetti(); // Konfetti gleichzeitig
   }
 
   function runConfetti() {
@@ -460,8 +466,11 @@
       var canvas = document.createElement("canvas");
       canvas.className = "confetti-canvas";
       canvas.setAttribute("aria-hidden", "true");
+      // Immer an body hängen (position:fixed, z-index über allem). So liegt es
+      // auch über dem Fokus-Overlay-Abschluss-Screen.
       document.body.appendChild(canvas);
       var ctx = canvas.getContext("2d");
+      if (!ctx) { if (canvas.parentNode) canvas.parentNode.removeChild(canvas); return; }
       var dpr = window.devicePixelRatio || 1;
       function resize() {
         canvas.width = window.innerWidth * dpr;
@@ -563,6 +572,7 @@
 
   function startWorkout() {
     state.active = { id: uid(), date: todayIso(), startedAt: Date.now(), endedAt: 0, entries: [] };
+    celebratedForActiveId = null;
     saveState();
     renderWorkout();
   }
@@ -586,6 +596,7 @@
       id: uid(), date: todayIso(), startedAt: Date.now(), endedAt: 0,
       entries: entries, templateName: tpl.name,
     };
+    celebratedForActiveId = null;
     saveState();
     renderWorkout();
   }
@@ -1316,6 +1327,9 @@
     els.focusFinishSub.textContent = done + (done === 1 ? " Satz" : " Sätze") + " · " +
       kgToDisplay(workoutVolume(state.active)) + " " + unitLabel() + " Volumen";
     updateFocusFoot();
+    // #3: Melodie + Konfetti schon HIER (nach dem letzten Satz im Fokus-Modus),
+    // nicht erst beim „Training beenden“-Klick. Nur wenn wirklich etwas erledigt ist.
+    if (done > 0) celebrateFinish();
   }
 
   function updateFocusFoot() {

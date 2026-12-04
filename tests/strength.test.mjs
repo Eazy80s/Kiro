@@ -136,7 +136,7 @@ const m4 = app.migrate({
     { exerciseId: "e1", sets: [{ weight: -20, reps: -3, done: "yes" }] },
   ] }],
 });
-eq(m4.workouts[0].entries[0].sets[0], { weight: 0, reps: 0, done: true }, "migrate: Satz-Werte normalisiert");
+eq(m4.workouts[0].entries[0].sets[0], { weight: 0, reps: 0, done: true, type: "work", rpe: 0 }, "migrate: Satz-Werte normalisiert");
 
 /* ---- Trainings-Vorlagen (#3): normalizeTemplate ---- */
 const exIds = { e1: true, e2: true };
@@ -160,6 +160,53 @@ const tMissingSets = app.normalizeTemplate({ name: "Y", items: [{ exerciseId: "e
 eq(tMissingSets.items[0].sets, 3, "Vorlage: fehlende Satzanzahl -> Default 3");
 
 eq(app.normalizeTemplate(null, exIds), null, "Vorlage: null -> null");
+
+/* ---- Häppchen A: Satztypen, RPE, Warmup-Ausschluss ---- */
+
+// normalizeRpe: 0 oder 6–10 in 0,5-Schritten.
+eq(app.normalizeRpe(0), 0, "RPE 0 bleibt 0 (keine Angabe)");
+eq(app.normalizeRpe(5), 6, "RPE <6 -> 6");
+eq(app.normalizeRpe(8.3), 8.5, "RPE auf 0,5 gerundet");
+eq(app.normalizeRpe(12), 10, "RPE >10 -> 10");
+eq(app.normalizeRpe("abc"), 0, "RPE Unsinn -> 0");
+
+// Aufwärmsätze zählen NICHT ins Volumen; Arbeits- und Dropsätze schon.
+const wTypes = {
+  entries: [{ exerciseId: "e1", sets: [
+    { weight: 40, reps: 10, done: true, type: "warmup" }, // zählt NICHT (400)
+    { weight: 100, reps: 5, done: true, type: "work" },   // 500
+    { weight: 80, reps: 8, done: true, type: "drop" },    // 640
+  ] }],
+};
+eq(app.workoutVolume(wTypes), 1140, "Volumen: Aufwärmsatz ausgeschlossen (500+640)");
+
+// PR ignoriert Aufwärmsätze (sonst wäre maxWeight evtl. durch Warmup gesetzt).
+const wPr = [{ date: "2026-02-01", entries: [{ exerciseId: "e1", sets: [
+  { weight: 140, reps: 1, done: true, type: "warmup" }, // schwer, aber Warmup -> ignorieren
+  { weight: 100, reps: 5, done: true, type: "work" },
+] }] }];
+const prT = app.exercisePRs(wPr, "e1");
+eq(prT.maxWeight, 100, "PR: Aufwärmsatz zählt nicht als bestes Gewicht");
+
+// migrate ergänzt Default-Typ/RPE an alten Sätzen (ohne type/rpe).
+const mSet = app.migrate({
+  exercises: [{ id: "e1", name: "X", muscle: "Brust" }],
+  workouts: [{ id: "w", date: "2026-02-01", entries: [
+    { exerciseId: "e1", sets: [{ weight: 100, reps: 5, done: true }] },
+  ] }],
+});
+eq(mSet.workouts[0].entries[0].sets[0].type, "work", "migrate: fehlender Satztyp -> work");
+eq(mSet.workouts[0].entries[0].sets[0].rpe, 0, "migrate: fehlendes RPE -> 0");
+
+// migrate normalisiert ungültigen Typ und RPE.
+const mSet2 = app.migrate({
+  exercises: [{ id: "e1", name: "X", muscle: "Brust" }],
+  workouts: [{ id: "w", date: "2026-02-01", entries: [
+    { exerciseId: "e1", sets: [{ weight: 100, reps: 5, done: true, type: "bogus", rpe: 99 }] },
+  ] }],
+});
+eq(mSet2.workouts[0].entries[0].sets[0].type, "work", "migrate: ungültiger Typ -> work");
+eq(mSet2.workouts[0].entries[0].sets[0].rpe, 10, "migrate: RPE 99 -> 10 geklemmt");
 
 // Vorlagen überstehen migrate (abwärtskompatibel: alte Daten ohne templates).
 const mTpl = app.migrate({

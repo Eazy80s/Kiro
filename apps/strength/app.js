@@ -143,6 +143,10 @@
               weight: toNum(st.weight, 0),   // kg
               reps: clampInt(st.reps, 0, 10000, 0),
               done: !!st.done,
+              // Satztyp: "warmup" | "work" | "drop" (Default "work").
+              type: (st.type === "warmup" || st.type === "drop") ? st.type : "work",
+              // RPE 6–10 (optional; 0 = keine Angabe).
+              rpe: normalizeRpe(st.rpe),
             };
           }),
         };
@@ -186,6 +190,15 @@
     if (!isFinite(n)) return fallback;
     return Math.max(min, Math.min(max, n));
   }
+  // RPE: erlaubt 0 (keine Angabe) oder 6–10 in 0,5er-Schritten. Sonst 0.
+  function normalizeRpe(v) {
+    var n = Number(v);
+    if (!isFinite(n) || n <= 0) return 0;
+    n = Math.round(n * 2) / 2;       // auf 0,5 runden
+    if (n < 6) n = 6;
+    if (n > 10) n = 10;
+    return n;
+  }
 
   function todayIso() {
     var d = new Date();
@@ -221,13 +234,19 @@
 
   /* ================= 3. Reine Rechenlogik (testbar) ================= */
 
-  // Gesamtvolumen eines Workouts: Σ (Gewicht_kg × Wdh.) über alle erledigten Sätze.
+  // Zählt ein Satz für Volumen/PR? Erledigt UND kein Aufwärmsatz.
+  // (Arbeits- und Dropsätze zählen; Aufwärmsätze nicht.)
+  function countsForVolume(st) {
+    return !!st.done && st.type !== "warmup";
+  }
+
+  // Gesamtvolumen eines Workouts: Σ (Gewicht_kg × Wdh.) über alle wertenden Sätze.
   function workoutVolume(workout) {
     if (!workout || !Array.isArray(workout.entries)) return 0;
     var sum = 0;
     workout.entries.forEach(function (en) {
       en.sets.forEach(function (st) {
-        if (st.done) sum += toNum(st.weight, 0) * clampInt(st.reps, 0, 100000, 0);
+        if (countsForVolume(st)) sum += toNum(st.weight, 0) * clampInt(st.reps, 0, 100000, 0);
       });
     });
     return Math.round(sum);
@@ -252,7 +271,7 @@
       w.entries.forEach(function (en) {
         if (en.exerciseId !== exerciseId) return;
         en.sets.forEach(function (st) {
-          if (!st.done) return;
+          if (!countsForVolume(st)) return;
           var wt = toNum(st.weight, 0), reps = clampInt(st.reps, 0, 100000, 0);
           if (wt > maxWeight) maxWeight = wt;
           var e1 = estimate1RM(wt, reps);
@@ -278,7 +297,7 @@
       w.entries.forEach(function (en) {
         if (en.exerciseId !== exerciseId) return;
         en.sets.forEach(function (st) {
-          if (!st.done) return;
+          if (!countsForVolume(st)) return;
           var e1 = estimate1RM(st.weight, st.reps);
           if (e1 > best) best = e1;
         });
@@ -533,6 +552,44 @@
   function exerciseById(id) { return state.exercises.find(function (e) { return e.id === id; }) || null; }
   function exerciseName(id) { var e = exerciseById(id); return e ? e.name : "(gelöschte Übung)"; }
 
+  // Satztyp (#2): Kürzel + Durchschalten Arbeit -> Aufwärmen -> Drop -> Arbeit.
+  function setTypeShort(type) {
+    return type === "warmup" ? "W" : type === "drop" ? "D" : "A";
+  }
+  function cycleSetType(entryIdx, setIdx) {
+    var set = state.active.entries[entryIdx].sets[setIdx];
+    set.type = set.type === "work" ? "warmup" : set.type === "warmup" ? "drop" : "work";
+    saveState();
+    renderActiveExercises();
+    updateWorkoutHeader(); // Aufwärmsätze zählen nicht ins Volumen
+  }
+  function newSet(fromSet) {
+    return {
+      weight: fromSet ? fromSet.weight : 0,
+      reps: fromSet ? fromSet.reps : 0,
+      done: false,
+      type: fromSet ? fromSet.type : "work",
+      rpe: 0,
+    };
+  }
+
+  // „Letztes Mal“ (#1): kompakte Zusammenfassung der wertenden Sätze dieser Übung
+  // aus dem jüngsten abgeschlossenen Training davor. Gibt "" zurück, wenn keine.
+  function lastSessionSummary(exerciseId) {
+    var sorted = state.workouts.slice().sort(function (a, b) { return b.startedAt - a.startedAt; });
+    for (var i = 0; i < sorted.length; i++) {
+      var w = sorted[i];
+      var en = w.entries.find(function (e) { return e.exerciseId === exerciseId; });
+      if (!en) continue;
+      var sets = en.sets.filter(function (s) { return s.type !== "warmup"; });
+      if (!sets.length) sets = en.sets;
+      if (!sets.length) continue;
+      var txt = sets.map(function (s) { return kgToDisplay(s.weight) + "×" + s.reps; }).join(", ");
+      return txt + " " + unitLabel();
+    }
+    return "";
+  }
+
   /* ================= 5. Training ================= */
 
   var workoutTickTimer = null;
@@ -596,7 +653,7 @@
         var sets = [];
         var n = clampInt(it.sets, 1, 50, 3);
         for (var i = 0; i < n; i++) {
-          sets.push({ weight: toNum(it.targetWeight, 0), reps: clampInt(it.targetReps, 0, 10000, 0), done: false });
+          sets.push({ weight: toNum(it.targetWeight, 0), reps: clampInt(it.targetReps, 0, 10000, 0), done: false, type: "work", rpe: 0 });
         }
         return { exerciseId: it.exerciseId, sets: sets };
       });
@@ -636,24 +693,28 @@
       card.className = "we-card";
       var ex = exerciseById(en.exerciseId);
       var rows = en.sets.map(function (st, i) {
-        return '<tr>' +
-          '<td class="set-idx">' + (i + 1) + '</td>' +
+        return '<tr' + (st.type === "warmup" ? ' class="row-warmup"' : (st.type === "drop" ? ' class="row-drop"' : '')) + '>' +
+          '<td><button class="set-type-btn type-' + st.type + '" data-set="' + i + '" data-act="type" title="Satztyp (Arbeit/Aufwärmen/Drop)" aria-label="Satztyp Satz ' + (i + 1) + '">' + setTypeShort(st.type) + '</button></td>' +
           '<td><input class="set-weight" type="number" inputmode="decimal" min="0" step="0.5" value="' +
             (st.weight ? kgToDisplay(st.weight) : "") + '" data-set="' + i + '" data-field="weight" aria-label="Gewicht Satz ' + (i + 1) + '" /></td>' +
           '<td><input class="set-reps" type="number" inputmode="numeric" min="0" step="1" value="' +
             (st.reps || "") + '" data-set="' + i + '" data-field="reps" aria-label="Wiederholungen Satz ' + (i + 1) + '" /></td>' +
+          '<td><input class="set-rpe" type="number" inputmode="decimal" min="6" max="10" step="0.5" placeholder="–" value="' +
+            (st.rpe ? st.rpe : "") + '" data-set="' + i + '" data-field="rpe" aria-label="RPE Satz ' + (i + 1) + '" /></td>' +
           '<td><button class="set-done-btn' + (st.done ? " done" : "") + '" data-set="' + i + '" title="Satz abhaken" aria-label="Satz ' + (i + 1) + ' erledigt">✓</button></td>' +
           '<td><button class="set-del-btn" data-set="' + i + '" title="Satz löschen" aria-label="Satz ' + (i + 1) + ' löschen">✕</button></td>' +
         '</tr>';
       }).join("");
+      var lastTime = lastSessionSummary(en.exerciseId);
       card.innerHTML =
         '<div class="we-head">' +
           '<div><div class="we-name">' + escapeHtml(ex ? ex.name : "(gelöscht)") + '</div>' +
           '<div class="we-muscle">' + escapeHtml(ex ? ex.muscle : "") + '</div></div>' +
           '<button class="we-remove" title="Übung aus Training entfernen" aria-label="Übung entfernen">🗑</button>' +
         '</div>' +
+        (lastTime ? '<div class="we-lasttime">Letztes Mal: ' + escapeHtml(lastTime) + '</div>' : '') +
         '<table class="set-table"><thead><tr>' +
-          '<th>#</th><th>Gewicht (' + unitLabel() + ')</th><th>Wdh.</th><th></th><th></th>' +
+          '<th>Typ</th><th>Gewicht (' + unitLabel() + ')</th><th>Wdh.</th><th>RPE</th><th></th><th></th>' +
         '</tr></thead><tbody>' + rows + '</tbody></table>' +
         '<button class="secondary-btn add-set-btn">+ Satz</button>';
 
@@ -666,10 +727,14 @@
           var field = inp.getAttribute("data-field");
           var set = state.active.entries[entryIdx].sets[si];
           if (field === "weight") set.weight = displayToKg(inp.value);
-          else set.reps = clampInt(inp.value, 0, 10000, 0);
+          else if (field === "reps") set.reps = clampInt(inp.value, 0, 10000, 0);
+          else if (field === "rpe") set.rpe = normalizeRpe(inp.value);
           saveState();
           updateWorkoutHeader();
         });
+      });
+      card.querySelectorAll('[data-act="type"]').forEach(function (btn) {
+        btn.addEventListener("click", function () { cycleSetType(entryIdx, Number(btn.getAttribute("data-set"))); });
       });
       card.querySelectorAll(".set-done-btn").forEach(function (btn) {
         btn.addEventListener("click", function () { toggleSetDone(entryIdx, Number(btn.getAttribute("data-set"))); });
@@ -684,8 +749,7 @@
   function addActiveExercise() {
     var id = els.addExerciseSelect.value;
     if (!id) return;
-    // Satz vom Standard übernehmen: ein leerer Satz zum Start.
-    state.active.entries.push({ exerciseId: id, sets: [{ weight: 0, reps: 0, done: false }] });
+    state.active.entries.push({ exerciseId: id, sets: [newSet(null)] });
     saveState();
     renderActiveExercises();
   }
@@ -700,8 +764,8 @@
   function addSet(entryIdx) {
     var sets = state.active.entries[entryIdx].sets;
     var last = sets[sets.length - 1];
-    // Werte des letzten Satzes vorausfüllen (bequemes Nachtragen).
-    sets.push(last ? { weight: last.weight, reps: last.reps, done: false } : { weight: 0, reps: 0, done: false });
+    // Werte (inkl. Typ) des letzten Satzes vorausfüllen (bequemes Nachtragen).
+    sets.push(newSet(last));
     saveState();
     renderActiveExercises();
   }
@@ -710,7 +774,7 @@
     state.active.entries[entryIdx].sets.splice(setIdx, 1);
     if (!state.active.entries[entryIdx].sets.length) {
       // Letzten Satz gelöscht → wieder einen leeren anbieten.
-      state.active.entries[entryIdx].sets.push({ weight: 0, reps: 0, done: false });
+      state.active.entries[entryIdx].sets.push(newSet(null));
     }
     saveState();
     renderActiveExercises();
@@ -1265,16 +1329,22 @@
 
     setFocusStage("set");
     els.focusExerciseName.textContent = ex ? ex.name : "(gelöscht)";
-    // Satz x von y INNERHALB der Übung
+    // Satz x von y INNERHALB der Übung (+ Satztyp, wenn kein normaler Arbeitssatz)
     var withinTotal = entry.sets.length;
+    var typeLabel = set.type === "warmup" ? " · Aufwärmen" : set.type === "drop" ? " · Dropsatz" : "";
     els.focusSetline.textContent = "Satz " + (ref.setIdx + 1) + " / " + withinTotal +
-      "  ·  Übung " + (ref.entryIdx + 1) + " / " + state.active.entries.length;
+      "  ·  Übung " + (ref.entryIdx + 1) + " / " + state.active.entries.length + typeLabel;
+    // „Letztes Mal“ (#1) in den Zielbereich, wenn keine Vorbelegung vorhanden.
+    var lastTime = lastSessionSummary(entry.exerciseId);
 
-    // Zielanzeige, falls Werte vorbelegt sind.
+    // Zielanzeige, falls Werte vorbelegt sind; sonst „Letztes Mal“, falls vorhanden.
     if (set.weight > 0 || set.reps > 0) {
       els.focusTarget.hidden = false;
       els.focusTarget.textContent = "Ziel: " + (set.weight > 0 ? kgToDisplay(set.weight) + " " + unitLabel() : "– ") +
         " × " + (set.reps > 0 ? set.reps : "–");
+    } else if (lastTime) {
+      els.focusTarget.hidden = false;
+      els.focusTarget.textContent = "Letztes Mal: " + lastTime;
     } else {
       els.focusTarget.hidden = true;
     }
@@ -1391,7 +1461,11 @@
       var dur = w.endedAt && w.startedAt ? formatClock((w.endedAt - w.startedAt) / 1000) : "–";
       var setCount = w.entries.reduce(function (a, en) { return a + en.sets.length; }, 0);
       var body = w.entries.map(function (en) {
-        var sets = en.sets.map(function (s) { return kgToDisplay(s.weight) + "×" + s.reps; }).join(", ");
+        var sets = en.sets.map(function (s) {
+          var tag = s.type === "warmup" ? " (W)" : s.type === "drop" ? " (D)" : "";
+          var rpe = s.rpe ? " @" + s.rpe : "";
+          return kgToDisplay(s.weight) + "×" + s.reps + tag + rpe;
+        }).join(", ");
         return '<div class="hist-ex"><div class="hist-ex-name">' + escapeHtml(exerciseName(en.exerciseId)) +
           '</div><div class="hist-sets">' + escapeHtml(sets) + " " + unitLabel() + "</div></div>";
       }).join("");
@@ -1709,6 +1783,33 @@
     fillMuscleSelect(els.exerciseMuscle);
     wireEvents();
     refreshAll();
+    maybeNotifyActiveWorkout();
+  }
+
+  // #4: Beim Start auf ein noch laufendes Training hinweisen (Fortsetzen/Verwerfen).
+  function maybeNotifyActiveWorkout() {
+    if (!state.active) return;
+    // Im Fokus-Modus zeigt das Vollbild-Overlay das aktive Training bereits
+    // deutlich — dann keinen (vom Overlay verdeckten) Dialog zeigen.
+    if (state.ui.focusMode) return;
+    // Direkt auf den Training-Tab, damit „Fortsetzen“ sichtbar ist.
+    switchTab("workout");
+    var setCount = 0;
+    state.active.entries.forEach(function (en) { en.sets.forEach(function (s) { if (s.done) setCount++; }); });
+    var name = state.active.templateName ? "„" + state.active.templateName + "“" : "Training";
+    modalConfirm({
+      title: "Training läuft noch",
+      message: "Du hast ein nicht beendetes " + name + " (" + setCount +
+        (setCount === 1 ? " erledigter Satz" : " erledigte Sätze") + "). Fortsetzen oder verwerfen?",
+      okText: "Fortsetzen", cancelText: "Verwerfen",
+    }).then(function (keep) {
+      if (keep) {
+        renderWorkout(); // zeigt aktives Training (ggf. Fokus-Modus)
+      } else {
+        discardWorkout(true); // still verwerfen (ohne zweite Rückfrage)
+        snackbar("Training verworfen.");
+      }
+    });
   }
 
   if (typeof document !== "undefined") {
@@ -1722,7 +1823,7 @@
       defaultState: defaultState, migrate: migrate, normalizeWorkout: normalizeWorkout,
       normalizeTemplate: normalizeTemplate,
       workoutVolume: workoutVolume, estimate1RM: estimate1RM, exercisePRs: exercisePRs,
-      est1RMSeries: est1RMSeries, restRemaining: restRemaining,
+      est1RMSeries: est1RMSeries, restRemaining: restRemaining, normalizeRpe: normalizeRpe,
       clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,
       MUSCLES: MUSCLES,
     };

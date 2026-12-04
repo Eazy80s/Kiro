@@ -46,8 +46,11 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   führt **„← Apps"** zurück zum Launcher.
 - **App #2 – Krafttraining:** `apps/strength/` (eigenständige PWA). Krafttraining
   protokollieren: **Übungsbibliothek** (vorbefüllt), **Training** mit Sätzen
-  (Gewicht × Wiederholungen, abhaken), **Satzpausen-Timer** mit Signalton (eigener
-  Ton beim Pausenstart und -ende), **Verlauf** und **Statistik** (Gesamtvolumen,
+  (Gewicht × Wiederholungen, abhaken; **Satztypen** Arbeit/Aufwärmen/Drop — Aufwärm-
+  sätze zählen nicht ins Volumen; optionales **RPE** je Satz; **„Letztes Mal“**-Anzeige
+  der vorigen Werte), **Satzpausen-Timer** mit Signalton (eigener
+  Ton beim Pausenstart und -ende, Countdown-Ticks in den letzten Sekunden),
+  **Verlauf** und **Statistik** (Gesamtvolumen,
   persönliche Rekorde, geschätztes 1RM nach Epley, Balken-Charts). **Trainings-
   Vorlagen** (z. B. „Push Day“) mit Ziel-Sätzen/-Wiederholungen/-Gewicht, die beim
   Start vorausgefüllt werden. Bildschirmfüllender **Fokus-Modus**: zeigt immer genau

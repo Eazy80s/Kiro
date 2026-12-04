@@ -131,8 +131,23 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .set-table td { padding: 4px 6px; }
 .set-table td.set-idx { color: var(--muted); font-weight: 650; width: 30px; }
 .set-table input { padding: 7px 8px; text-align: center; }
-.set-table input.set-weight { width: 86px; }
-.set-table input.set-reps { width: 66px; }
+.set-table input.set-weight { width: 82px; }
+.set-table input.set-reps { width: 58px; }
+.set-table input.set-rpe { width: 48px; }
+
+/* „Letztes Mal“-Zeile (#1) */
+.we-lasttime { color: var(--muted); font-size: 0.82rem; margin-bottom: 8px; }
+
+/* Satztyp-Button (#2): A=Arbeit, W=Aufwärmen, D=Drop */
+.set-type-btn {
+  width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface-2); cursor: pointer; font-weight: 800; font-size: 0.82rem; color: var(--muted);
+}
+.set-type-btn.type-work { color: var(--text); }
+.set-type-btn.type-warmup { color: var(--warn); border-color: var(--warn); }
+.set-type-btn.type-drop { color: var(--accent); border-color: var(--accent); }
+tr.row-warmup { opacity: 0.85; }
+tr.row-warmup td input { font-style: italic; }
 .set-done-btn {
   width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border);
   background: var(--surface-2); cursor: pointer; font-size: 0.95rem; color: var(--muted);

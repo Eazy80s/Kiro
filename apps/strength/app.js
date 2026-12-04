@@ -392,6 +392,8 @@
   }
 
   // Spielt eine Folge kurzer Töne. steps: [{ freq, start, dur }] (Sekunden relativ).
+  // Wellenform "triangle": deutlich präsenter/besser hörbar als sine, aber nicht
+  // so schrill wie square (#1). Lautstärke bleibt wie gehabt.
   function playTones(steps) {
     if (!state.settings.sound) return;
     var ctx = ensureAudioCtx();
@@ -402,7 +404,7 @@
       steps.forEach(function (s) {
         var osc = ctx.createOscillator();
         var gain = ctx.createGain();
-        osc.type = "sine"; osc.frequency.value = s.freq;
+        osc.type = s.wave || "triangle"; osc.frequency.value = s.freq;
         gain.gain.setValueAtTime(0.0001, t0 + s.start);
         gain.gain.exponentialRampToValueAtTime(0.25, t0 + s.start + 0.02);
         gain.gain.exponentialRampToValueAtTime(0.0001, t0 + s.start + s.dur);
@@ -414,15 +416,104 @@
 
   function vibrate(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {} }
 
-  // Ton beim Start der Satzpause (#2): ein kurzer, tiefer Einzel-Blipp.
+  // Ton beim Start der Satzpause (#2): ein kurzer, tieferer Bestätigungs-Ton.
   function soundRestStart() {
-    playTones([{ freq: 440, start: 0, dur: 0.14 }]);
+    playTones([{ freq: 523, start: 0, dur: 0.14 }]);
     vibrate(60);
   }
-  // Ton am Pausenende (#1): höherer Doppel-Ton — klar unterscheidbar.
+  // Ton am Pausenende (#1): aufsteigendes Drei-Ton-Signal — markant, „weckt auf“.
   function soundRestEnd() {
-    playTones([{ freq: 880, start: 0, dur: 0.16 }, { freq: 880, start: 0.18, dur: 0.16 }]);
+    playTones([
+      { freq: 880, start: 0, dur: 0.13 },
+      { freq: 1047, start: 0.14, dur: 0.13 },
+      { freq: 1319, start: 0.28, dur: 0.18 },
+    ]);
     vibrate([120, 60, 120]);
+  }
+  // Erfolgs-Melodie beim Training-Beenden (#3): kurzes „Tada“ (an Ton-Schalter gekoppelt).
+  function soundFinish() {
+    playTones([
+      { freq: 523, start: 0, dur: 0.12 },     // C5
+      { freq: 659, start: 0.12, dur: 0.12 },  // E5
+      { freq: 784, start: 0.24, dur: 0.12 },  // G5
+      { freq: 1047, start: 0.36, dur: 0.30 }, // C6
+    ]);
+    vibrate([80, 40, 80, 40, 160]);
+  }
+
+  // ---- #3: Erfolgs-Feedback beim Training-Beenden ----
+  // Kurze Melodie (an Ton-Schalter gekoppelt) + Konfetti-Canvas-Animation.
+  // Respektiert prefers-reduced-motion (dann kein Konfetti).
+  function prefersReducedMotion() {
+    try { return window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches; }
+    catch (e) { return false; }
+  }
+
+  function celebrateFinish() {
+    soundFinish();
+    if (prefersReducedMotion()) return;
+    runConfetti();
+  }
+
+  function runConfetti() {
+    try {
+      var canvas = document.createElement("canvas");
+      canvas.className = "confetti-canvas";
+      canvas.setAttribute("aria-hidden", "true");
+      document.body.appendChild(canvas);
+      var ctx = canvas.getContext("2d");
+      var dpr = window.devicePixelRatio || 1;
+      function resize() {
+        canvas.width = window.innerWidth * dpr;
+        canvas.height = window.innerHeight * dpr;
+        canvas.style.width = window.innerWidth + "px";
+        canvas.style.height = window.innerHeight + "px";
+      }
+      resize();
+      var colors = ["#ea580c", "#f59e0b", "#16a34a", "#0ea5e9", "#a855f7", "#ef4444"];
+      var W = window.innerWidth, H = window.innerHeight;
+      var N = Math.min(160, Math.round(W / 6));
+      var parts = [];
+      for (var i = 0; i < N; i++) {
+        parts.push({
+          x: W * (0.2 + Math.random() * 0.6),
+          y: H * 0.35 + Math.random() * 40,
+          vx: (Math.random() - 0.5) * 10,
+          vy: -(6 + Math.random() * 8),
+          g: 0.28 + Math.random() * 0.12,
+          size: 6 + Math.random() * 7,
+          rot: Math.random() * Math.PI,
+          vr: (Math.random() - 0.5) * 0.3,
+          color: colors[(Math.random() * colors.length) | 0],
+        });
+      }
+      var start = performance.now();
+      var DURATION = 1900;
+      function frame(now) {
+        var t = now - start;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.scale(dpr, dpr);
+        var fade = t > DURATION - 400 ? Math.max(0, (DURATION - t) / 400) : 1;
+        parts.forEach(function (p) {
+          p.vy += p.g; p.x += p.vx; p.y += p.vy; p.rot += p.vr; p.vx *= 0.99;
+          ctx.save();
+          ctx.globalAlpha = fade;
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+          ctx.restore();
+        });
+        ctx.restore();
+        if (t < DURATION) {
+          requestAnimationFrame(frame);
+        } else {
+          if (canvas.parentNode) canvas.parentNode.removeChild(canvas);
+        }
+      }
+      requestAnimationFrame(frame);
+    } catch (e) {}
   }
 
   function exerciseById(id) { return state.exercises.find(function (e) { return e.id === id; }) || null; }
@@ -431,9 +522,15 @@
   /* ================= 5. Training ================= */
 
   var workoutTickTimer = null;
+  // Gemeinsamer Satzpausen-Timer für Listen- UND Fokus-Modus. Ein Timestamp,
+  // ein Intervall; beim Wechsel zwischen den Ansichten läuft er weiter (erlischt
+  // nicht). Die jeweils sichtbare Ansicht zeigt denselben Zustand an.
+  var restActive = false;
   var restEndsAt = 0;
   var restTickTimer = null;
   var restBeeped = false;
+  // Nächster Satz-Index, zu dem der Fokus-Modus nach der Pause springt (-1 = keiner).
+  var restNextIndex = -1;
 
   function renderWorkout() {
     var active = state.active;
@@ -607,8 +704,8 @@
     saveState();
     renderActiveExercises();
     updateWorkoutHeader();
-    // Beim Abhaken: Satzpause automatisch starten.
-    if (set.done && state.settings.defaultRest > 0) startRest(state.settings.defaultRest);
+    // Beim Abhaken: Satzpause automatisch starten (Listen-Modus: kein Auto-Weiter).
+    if (set.done && state.settings.defaultRest > 0) startRest(state.settings.defaultRest, -1);
   }
 
   function finishWorkout() {
@@ -628,31 +725,42 @@
     w.entries = w.entries.map(function (en) {
       return { exerciseId: en.exerciseId, sets: en.sets.filter(function (s) { return s.done; }) };
     }).filter(function (en) { return en.sets.length; });
+    // #3: Erfolgs-Feedback (Konfetti + „Tada“) BEVOR der Zustand geleert wird.
+    var finishedVolume = workoutVolume(w);
+    celebrateFinish();
+
     state.workouts.push(w);
     state.active = null;
     state.ui.focusMode = false;
-    stopRest();
-    teardownFocus();
+    teardownFocus(); // Timer/Overlay hart schließen (ohne Fokus-Navigation)
     saveState();
     renderWorkout();
-    snackbar("Training gespeichert · " + kgToDisplay(workoutVolume(w)) + " " + unitLabel() + " Volumen.");
+    snackbar("Training gespeichert · " + kgToDisplay(finishedVolume) + " " + unitLabel() + " Volumen.");
     switchTab("history");
   }
 
-  // Fokus-Overlay hart schließen (ohne renderWorkout, um Rekursion zu vermeiden).
+  // Fokus-Overlay & Pausen-Timer hart schließen (ohne Navigation/renderWorkout).
   function teardownFocus() {
+    cancelRest();
     els.focusOverlay.hidden = true;
     els.focusOverlay.classList.remove("rest-ending");
+    els.restTimer.hidden = true;
+    els.restTimer.classList.remove("ending");
     document.body.style.overflow = "";
     releaseWakeLock();
+  }
+
+  // Pausen-Timer ohne jede Navigation beenden (für Teardown-Pfade).
+  function cancelRest() {
     if (restTickTimer) { clearInterval(restTickTimer); restTickTimer = null; }
+    restActive = false;
+    restNextIndex = -1;
   }
 
   function discardWorkout(silent) {
     function doIt() {
       state.active = null;
       state.ui.focusMode = false;
-      stopRest();
       teardownFocus();
       saveState();
       renderWorkout();
@@ -666,38 +774,98 @@
     }).then(function (ok) { if (ok) doIt(); });
   }
 
-  // ---- Satzpausen-Timer ----
-  function startRest(seconds) {
+  // ---- Gemeinsamer Satzpausen-Timer (Liste + Fokus) ----
+  // Startet eine Pause. nextIndex: Fokus-Satz, zu dem nach Ablauf gesprungen wird
+  // (-1 = kein Auto-Weiter, z. B. aus der Listenansicht heraus).
+  function startRest(seconds, nextIndex) {
+    restActive = true;
     restEndsAt = Date.now() + seconds * 1000;
     restBeeped = false;
-    els.restTimer.hidden = false;
-    soundRestStart(); // #2: kurzer Ton beim Wechsel Satz -> Satzpause
-    tickRest();
+    restNextIndex = typeof nextIndex === "number" ? nextIndex : -1;
+    soundRestStart(); // #2: Ton beim Wechsel Satz -> Satzpause
     if (restTickTimer) clearInterval(restTickTimer);
     restTickTimer = setInterval(tickRest, 250);
+    renderRest();
+    tickRest();
   }
+
+  function adjustRest(delta) {
+    if (!restActive) return;
+    restEndsAt += delta * 1000;
+    restBeeped = false;
+    renderRest();
+    tickRest();
+  }
+
+  // Pause beenden (manuell „Weiter“/„Überspringen“ oder nach Auto-Weiter).
+  function stopRest(goToNext) {
+    if (restTickTimer) { clearInterval(restTickTimer); restTickTimer = null; }
+    var next = restNextIndex;
+    restActive = false;
+    restNextIndex = -1;
+    els.restTimer.hidden = true;
+    els.restTimer.classList.remove("ending");
+    els.focusOverlay.classList.remove("rest-ending");
+    // Im Fokus-Modus: zum vorgemerkten nächsten Satz springen (#2 Auto-Weiter).
+    if (goToNext && !els.focusOverlay.hidden) {
+      if (next >= 0) showFocusSet(next); else showFocusFinish();
+    } else if (!els.focusOverlay.hidden) {
+      // Pause übersprungen/abgebrochen im Fokus → beim vorgemerkten Satz bleiben.
+      if (next >= 0) showFocusSet(next); else showFocusFinish();
+    }
+  }
+
+  // Ein Tick aktualisiert BEIDE Ansichten (je nachdem, welche sichtbar ist).
   function tickRest() {
+    if (!restActive) return;
     var rem = restRemaining(restEndsAt);
+    var ending = rem <= 5 && rem > 0;
+    // Listen-Timer (schwebend)
     els.restRemaining.textContent = formatClock(rem);
-    els.restTimer.classList.toggle("ending", rem <= 5 && rem > 0);
+    els.restTimer.classList.toggle("ending", ending);
+    // Fokus-Pause-Screen
+    els.focusCountdown.textContent = formatClock(rem);
+    els.focusOverlay.classList.toggle("rest-ending", ending && !els.focusOverlay.hidden);
+
     if (rem <= 0 && !restBeeped) {
       restBeeped = true;
       soundRestEnd();
       els.restRemaining.textContent = "00:00";
-      // Kurz stehen lassen, dann ausblenden.
-      setTimeout(function () { if (restRemaining(restEndsAt) <= 0) stopRest(); }, 1500);
+      els.focusCountdown.textContent = "00:00";
+      // Nach dem End-Ton automatisch weiter (#2). Kurzer Puffer, damit der Ton
+      // ausklingt; danach Pause schließen und ggf. zum nächsten Satz springen.
+      setTimeout(function () {
+        if (restActive && restRemaining(restEndsAt) <= 0) stopRest(true);
+      }, 1200);
     }
   }
-  function adjustRest(delta) {
-    if (els.restTimer.hidden) return;
-    restEndsAt += delta * 1000;
-    restBeeped = false;
-    tickRest();
+
+  // Zeigt die zum aktuellen Modus passende Pausen-Ansicht.
+  function renderRest() {
+    if (!restActive) return;
+    if (els.focusOverlay.hidden) {
+      // Listen-Modus: schwebender Timer sichtbar, Fokus-Pause egal.
+      els.restTimer.hidden = false;
+    } else {
+      // Fokus-Modus: Pause-Screen, schwebenden Timer ausblenden.
+      els.restTimer.hidden = true;
+      setFocusStage("rest");
+      renderFocusRestNext();
+    }
   }
-  function stopRest() {
-    if (restTickTimer) { clearInterval(restTickTimer); restTickTimer = null; }
-    els.restTimer.hidden = true;
-    els.restTimer.classList.remove("ending");
+
+  // Vorschau „Als Nächstes …“ auf dem Fokus-Pause-Screen.
+  function renderFocusRestNext() {
+    var list = flatSetList();
+    var ref = restNextIndex >= 0 ? list[restNextIndex] : null;
+    if (ref && state.active) {
+      var en = state.active.entries[ref.entryIdx];
+      var ex = exerciseById(en.exerciseId);
+      els.focusRestNext.textContent = "Als Nächstes: " + (ex ? ex.name : "(gelöscht)") +
+        " · Satz " + (ref.setIdx + 1) + " / " + en.sets.length;
+    } else {
+      els.focusRestNext.textContent = "Letzter Satz — danach fertig.";
+    }
   }
 
   /* ================= 6. Übungen ================= */
@@ -1025,7 +1193,16 @@
     els.focusOverlay.hidden = false;
     document.body.style.overflow = "hidden";
     requestWakeLock();
-    showFocusSet(firstUndoneIndex());
+    if (restActive) {
+      // Läuft gerade eine Pause (z. B. in der Liste gestartet) → Pause-Screen
+      // zeigen, Timer läuft unverändert weiter.
+      els.restTimer.hidden = true;
+      setFocusStage("rest");
+      renderFocusRestNext();
+      tickRest();
+    } else {
+      showFocusSet(firstUndoneIndex());
+    }
     updateFocusFoot();
   }
 
@@ -1036,9 +1213,11 @@
     els.focusOverlay.classList.remove("rest-ending");
     document.body.style.overflow = "";
     releaseWakeLock();
-    // Pausen-Timer im Hintergrund weiterlaufen lassen? Nein — im Listen-Modus
-    // zeigt der schwebende Timer weiter; wir blenden nur die Fokus-Pause aus.
     renderWorkout();
+    // Läuft eine Pause weiter? Dann den schwebenden Listen-Timer zeigen (der
+    // gemeinsame Timer erlischt NICHT beim Moduswechsel).
+    if (restActive) { els.restTimer.hidden = false; tickRest(); }
+    else { els.restTimer.hidden = true; }
   }
 
   function setFocusStage(which) {
@@ -1105,8 +1284,10 @@
       showFocusFinish();
       return;
     }
-    // Satzpause starten und Pause-Screen zeigen.
-    startFocusRest(next);
+    // Satzpause über den gemeinsamen Timer starten; nach Ablauf automatisch
+    // zum nächsten Satz (#2). renderRest() zeigt den Pause-Screen.
+    var secs = state.settings.defaultRest > 0 ? state.settings.defaultRest : 60;
+    startRest(secs, next);
   }
 
   function focusSkipSet() {
@@ -1123,57 +1304,12 @@
     if (fi < list.length) showFocusSet(fi); else showFocusFinish();
   }
 
-  function startFocusRest(nextIndex) {
-    setFocusStage("rest");
-    focusPendingNextIndex = nextIndex;
-    var secs = state.settings.defaultRest > 0 ? state.settings.defaultRest : 60;
-    restEndsAt = Date.now() + secs * 1000;
-    restBeeped = false;
-    soundRestStart();
-
-    // Vorschau auf den nächsten Satz.
-    var list = flatSetList();
-    var ref = list[nextIndex];
-    if (ref) {
-      var en = state.active.entries[ref.entryIdx];
-      var ex = exerciseById(en.exerciseId);
-      els.focusRestNext.textContent = "Als Nächstes: " + (ex ? ex.name : "(gelöscht)") +
-        " · Satz " + (ref.setIdx + 1) + " / " + en.sets.length;
-    } else {
-      els.focusRestNext.textContent = "";
-    }
-
-    tickFocusRest();
-    if (restTickTimer) clearInterval(restTickTimer);
-    restTickTimer = setInterval(tickFocusRest, 250);
-  }
-
-  var focusPendingNextIndex = 0;
-  function tickFocusRest() {
-    var rem = restRemaining(restEndsAt);
-    els.focusCountdown.textContent = formatClock(rem);
-    els.focusOverlay.classList.toggle("rest-ending", rem <= 5 && rem > 0);
-    if (rem <= 0 && !restBeeped) {
-      restBeeped = true;
-      soundRestEnd();
-      els.focusCountdown.textContent = "00:00";
-    }
-  }
-
-  function endFocusRest() {
-    if (restTickTimer) { clearInterval(restTickTimer); restTickTimer = null; }
-    els.focusOverlay.classList.remove("rest-ending");
-    showFocusSet(focusPendingNextIndex);
-  }
-
-  function adjustFocusRest(delta) {
-    restEndsAt += delta * 1000;
-    restBeeped = false;
-    tickFocusRest();
-  }
+  // „Weiter →“ auf dem Fokus-Pause-Screen: Pause sofort beenden und weiter (#2).
+  function endFocusRest() { stopRest(true); }
 
   function showFocusFinish() {
     if (restTickTimer) { clearInterval(restTickTimer); restTickTimer = null; }
+    restActive = false; restNextIndex = -1;
     setFocusStage("finish");
     els.focusOverlay.classList.remove("rest-ending");
     var done = countDone();
@@ -1473,11 +1609,9 @@
     els.addExerciseBtn.addEventListener("click", addActiveExercise);
     els.restMinus.addEventListener("click", function () { adjustRest(-15); });
     els.restPlus.addEventListener("click", function () { adjustRest(15); });
-    els.restSkip.addEventListener("click", stopRest);
-    els.focusToggleBtn.addEventListener("click", function () {
-      stopRest(); // schwebenden Listen-Timer ausblenden
-      enterFocusMode();
-    });
+    els.restSkip.addEventListener("click", function () { stopRest(false); });
+    // Wechsel in den Fokus-Modus — laufende Pause bleibt erhalten (nicht stoppen).
+    els.focusToggleBtn.addEventListener("click", enterFocusMode);
 
     // Vorlagen (#3)
     els.templateForm.addEventListener("submit", function (e) {
@@ -1490,8 +1624,8 @@
     els.focusExitBtn.addEventListener("click", exitFocusMode);
     els.focusDoneBtn.addEventListener("click", focusDoneSet);
     els.focusSkipSetBtn.addEventListener("click", focusSkipSet);
-    els.focusRestMinus.addEventListener("click", function () { adjustFocusRest(-15); });
-    els.focusRestPlus.addEventListener("click", function () { adjustFocusRest(15); });
+    els.focusRestMinus.addEventListener("click", function () { adjustRest(-15); });
+    els.focusRestPlus.addEventListener("click", function () { adjustRest(15); });
     els.focusRestSkip.addEventListener("click", endFocusRest);
     els.focusFinishBtn.addEventListener("click", finishWorkout);
     els.focusAddMore.addEventListener("click", exitFocusMode);
@@ -1530,8 +1664,8 @@
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) {
         if (state.active) { updateWorkoutHeader(); }
-        if (!els.restTimer.hidden) tickRest();
-        if (!els.focusOverlay.hidden && !els.focusRest.hidden) tickFocusRest();
+        // Gemeinsamen Pausen-Timer nachziehen (läuft per Timestamp korrekt weiter).
+        if (restActive) tickRest();
         // Wake Lock geht beim Tab-Wechsel verloren — im Fokus-Modus neu anfordern.
         if (!els.focusOverlay.hidden) requestWakeLock();
       }

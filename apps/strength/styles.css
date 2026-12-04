@@ -325,6 +325,11 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 
 .focus-foot { display: flex; justify-content: center; gap: 18px; color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; padding-top: 8px; }
 
+/* ---- #3: Konfetti beim Training-Beenden ---- */
+.confetti-canvas {
+  position: fixed; inset: 0; z-index: 90; pointer-events: none;
+}
+
 /* ---- Responsive ---- */
 @media (max-width: 720px) {
   .layout { flex-direction: column; }

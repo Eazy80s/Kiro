@@ -51,9 +51,11 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   persönliche Rekorde, geschätztes 1RM nach Epley, Balken-Charts). **Trainings-
   Vorlagen** (z. B. „Push Day“) mit Ziel-Sätzen/-Wiederholungen/-Gewicht, die beim
   Start vorausgefüllt werden. Bildschirmfüllender **Fokus-Modus**: zeigt immer genau
-  einen Zustand groß (aktiver Satz bzw. Satzpause), hält per Wake-Lock den Bildschirm
-  wach. Einheit **kg/lb** umschaltbar. **Rein lokal** (localStorage); Geräte-Sync
-  ist als spätere Ausbaustufe vorgesehen.
+  einen Zustand groß (aktiver Satz bzw. Satzpause), springt nach der Pause automatisch
+  zum nächsten Satz und hält per Wake-Lock den Bildschirm wach. Der Satzpausen-Timer
+  ist **modusübergreifend** — beim Wechsel Liste ⇄ Fokus läuft er weiter. Beim Beenden
+  **Konfetti + kurze Melodie**. Einheit **kg/lb** umschaltbar. **Rein lokal**
+  (localStorage); Geräte-Sync ist als spätere Ausbaustufe vorgesehen.
 - **Geteilt:** `apps/shared/supabase-config.js` — eine Supabase-Konfiguration für
   Launcher und Apps. Die Anmelde-Session liegt origin-weit im Browser, deshalb
   genügt ein Login im Launcher; die Apps synchronisieren dann ihre eigenen Daten.

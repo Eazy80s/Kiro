@@ -52,7 +52,8 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   Ton beim Pausenstart und -ende, Countdown-Ticks in den letzten Sekunden),
   **Scheibenrechner** (welche Hantelscheiben pro Seite, Stangengewicht einstellbar),
   **Verlauf** und **Statistik** (Gesamtvolumen,
-  persönliche Rekorde, geschätztes 1RM nach Epley, Balken-Charts). **Trainings-
+  persönliche Rekorde, geschätztes 1RM nach Epley, Balken-Charts, **Jahres-Heatmap**
+  der Trainingstage, **Volumen je Muskelgruppe** mit Zeitraum Woche/Monat/Gesamt). **Trainings-
   Vorlagen** (z. B. „Push Day“) mit Ziel-Sätzen/-Wiederholungen/-Gewicht, die beim
   Start vorausgefüllt werden. Bildschirmfüllender **Fokus-Modus**: zeigt immer genau
   einen Zustand groß (aktiver Satz bzw. Satzpause), springt nach der Pause automatisch

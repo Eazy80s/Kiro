@@ -144,6 +144,23 @@
       <h2>Statistik</h2>
       <div class="stats-chips" id="stats-chips"></div>
 
+      <h3>Trainingstage (Jahres-Heatmap)</h3>
+      <div class="chart-card">
+        <div id="training-heatmap" class="training-heatmap"></div>
+      </div>
+
+      <h3>Volumen je Muskelgruppe</h3>
+      <div class="muscle-controls">
+        <div class="range-toggle" role="group" aria-label="Zeitraum">
+          <button class="ghost-btn" data-range="week">Woche</button>
+          <button class="ghost-btn active" data-range="month" aria-pressed="true">Monat</button>
+          <button class="ghost-btn" data-range="all">Gesamt</button>
+        </div>
+      </div>
+      <div class="chart-card">
+        <div id="muscle-chart" class="bar-chart"></div>
+      </div>
+
       <h3>Gesamtvolumen (letzte Trainings)</h3>
       <div class="chart-card">
         <div id="volume-chart" class="bar-chart"></div>

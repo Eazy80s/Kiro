@@ -254,6 +254,33 @@
     return Math.round(sum);
   }
 
+  // Volumen je Muskelgruppe (#7) über Workouts ab sinceIso (inklusive; "" = alles).
+  // Nutzt die Muskelgruppe der jeweiligen Übung; Aufwärmsätze zählen nicht.
+  // Gibt eine Map { muskel: volumen_kg } zurück.
+  function volumeByMuscle(workouts, exercises, sinceIso) {
+    var exMuscle = {};
+    (exercises || []).forEach(function (e) { exMuscle[e.id] = e.muscle || "Sonstige"; });
+    var out = {};
+    (workouts || []).forEach(function (w) {
+      if (sinceIso && typeof w.date === "string" && w.date < sinceIso) return;
+      w.entries.forEach(function (en) {
+        var m = exMuscle[en.exerciseId] || "Sonstige";
+        en.sets.forEach(function (st) {
+          if (!countsForVolume(st)) return;
+          out[m] = (out[m] || 0) + toNum(st.weight, 0) * clampInt(st.reps, 0, 100000, 0);
+        });
+      });
+    });
+    return out;
+  }
+
+  // ISO-Datum vor n Tagen ab heute (lokal).
+  function isoDaysAgo(n, fromIso) {
+    var base = fromIso ? new Date(fromIso + "T00:00:00") : new Date();
+    base.setDate(base.getDate() - n);
+    return base.getFullYear() + "-" + String(base.getMonth() + 1).padStart(2, "0") + "-" + String(base.getDate()).padStart(2, "0");
+  }
+
   // Geschätztes 1RM nach Epley: w * (1 + reps/30). Bei 1 Wdh. = Gewicht selbst.
   function estimate1RM(weightKg, reps) {
     weightKg = toNum(weightKg, 0);
@@ -1616,6 +1643,12 @@
       statChip(kgToDisplay(totalVol) + " " + unitLabel(), "Volumen gesamt") +
       statChip(totalSets, "Sätze gesamt");
 
+    // Jahres-Heatmap der Trainingstage
+    renderTrainingHeatmap();
+
+    // Volumen je Muskelgruppe (Zeitraum: Woche/Monat/Gesamt)
+    renderMuscleChart();
+
     // Volumen-Chart (letzte 12 Trainings, chronologisch)
     var recent = state.workouts.slice().sort(function (a, b) { return a.startedAt - b.startedAt; }).slice(-12);
     renderBarChart(els.volumeChart, recent.map(function (w) {
@@ -1625,6 +1658,59 @@
     // PR-Auswahl
     fillStatsExerciseSelect();
     renderPrDetail();
+  }
+
+  var statsRange = "month"; // "week" | "month" | "all"
+
+  function renderMuscleChart() {
+    var since = statsRange === "week" ? isoDaysAgo(7)
+      : statsRange === "month" ? isoDaysAgo(30) : "";
+    var map = volumeByMuscle(state.workouts, state.exercises, since);
+    var items = Object.keys(map)
+      .map(function (m) { return { muscle: m, vol: map[m] }; })
+      .filter(function (x) { return x.vol > 0; })
+      .sort(function (a, b) { return b.vol - a.vol; });
+    renderBarChart(els.muscleChart, items.map(function (x) {
+      return { label: x.muscle, raw: x.vol, display: kgToDisplay(x.vol) };
+    }), unitLabel());
+  }
+
+  // Jahres-Heatmap: letzte 52 Wochen, Zelle = Trainingsvolumen des Tages.
+  function renderTrainingHeatmap() {
+    var wrap = els.trainingHeatmap;
+    wrap.innerHTML = "";
+    // Volumen je Tag aufsummieren.
+    var byDay = {};
+    var maxVol = 0;
+    state.workouts.forEach(function (w) {
+      if (typeof w.date !== "string") return;
+      var v = workoutVolume(w);
+      byDay[w.date] = (byDay[w.date] || 0) + v;
+      if (byDay[w.date] > maxVol) maxVol = byDay[w.date];
+    });
+    // Raster: 53 Wochen × 7 Tage, endend heute. Montag oben.
+    var today = new Date(); today.setHours(0, 0, 0, 0);
+    // Zurück bis zum Montag vor ~52 Wochen.
+    var daysBack = 52 * 7 + ((today.getDay() + 6) % 7);
+    var start = new Date(today); start.setDate(start.getDate() - daysBack);
+    var grid = document.createElement("div");
+    grid.className = "heatmap-grid";
+    var d = new Date(start);
+    while (d <= today) {
+      var iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      var vol = byDay[iso] || 0;
+      var level = 0;
+      if (vol > 0 && maxVol > 0) {
+        var r = vol / maxVol;
+        level = r > 0.75 ? 4 : r > 0.5 ? 3 : r > 0.25 ? 2 : 1;
+      }
+      var cell = document.createElement("div");
+      cell.className = "heatmap-cell level-" + level;
+      cell.title = iso + (vol > 0 ? " · " + kgToDisplay(vol) + " " + unitLabel() : " · kein Training");
+      grid.appendChild(cell);
+      d.setDate(d.getDate() + 1);
+    }
+    wrap.appendChild(grid);
   }
 
   function statChip(num, label) {
@@ -1794,6 +1880,7 @@
       "exerciseSearch:exercise-search", "exercisesList:exercises-list",
       "historySummary:history-summary", "historyList:history-list",
       "statsChips:stats-chips", "volumeChart:volume-chart", "prExercise:pr-exercise", "prDetail:pr-detail", "est1rmChart:est1rm-chart",
+      "trainingHeatmap:training-heatmap", "muscleChart:muscle-chart",
       "trainingSettingsForm:training-settings-form", "unitSelect:unit-select", "defaultRest:default-rest", "barWeight:bar-weight", "soundOn:sound-on",
       "trainingSettingsStatus:training-settings-status",
       "exportBtn:export-btn", "importFile:import-file", "dataStatus:data-status", "resetBtn:reset-btn",
@@ -1850,6 +1937,17 @@
 
     // Statistik
     els.prExercise.addEventListener("change", function () { saveState(); renderPrDetail(); });
+    document.querySelectorAll("[data-range]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        statsRange = b.getAttribute("data-range");
+        document.querySelectorAll("[data-range]").forEach(function (x) {
+          var active = x === b;
+          x.classList.toggle("active", active);
+          x.setAttribute("aria-pressed", active ? "true" : "false");
+        });
+        renderMuscleChart();
+      });
+    });
 
     // Einstellungen
     els.trainingSettingsForm.addEventListener("submit", saveTrainingSettings);
@@ -1934,6 +2032,7 @@
       workoutVolume: workoutVolume, estimate1RM: estimate1RM, exercisePRs: exercisePRs,
       est1RMSeries: est1RMSeries, restRemaining: restRemaining, normalizeRpe: normalizeRpe,
       platesPerSide: platesPerSide, defaultPlates: defaultPlates,
+      volumeByMuscle: volumeByMuscle,
       clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,
       MUSCLES: MUSCLES,
     };

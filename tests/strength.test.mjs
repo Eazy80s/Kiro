@@ -246,6 +246,36 @@ eq(app.migrate({ exercises: [] }).settings.barWeight, 20, "migrate: Default-Stan
 eq(app.migrate({ exercises: [], settings: { barWeight: 0 } }).settings.barWeight, 20, "migrate: ungueltige Stange -> 20");
 eq(app.migrate({ exercises: [], settings: { barWeight: 15 } }).settings.barWeight, 15, "migrate: Stange 15kg erhalten");
 
+/* ---- Häppchen C: Volumen je Muskelgruppe ---- */
+const exLib = [
+  { id: "e1", name: "Bankdrücken", muscle: "Brust" },
+  { id: "e2", name: "Kniebeuge", muscle: "Beine" },
+];
+const wsMuscle = [
+  { date: "2026-02-01", entries: [
+    { exerciseId: "e1", sets: [
+      { weight: 40, reps: 10, done: true, type: "warmup" }, // zählt nicht
+      { weight: 100, reps: 5, done: true, type: "work" },   // 500 Brust
+    ] },
+    { exerciseId: "e2", sets: [{ weight: 120, reps: 5, done: true, type: "work" }] }, // 600 Beine
+  ] },
+  { date: "2026-02-20", entries: [
+    { exerciseId: "e1", sets: [{ weight: 100, reps: 5, done: true, type: "work" }] }, // 500 Brust
+  ] },
+];
+const allMuscle = app.volumeByMuscle(wsMuscle, exLib, "");
+eq(allMuscle.Brust, 1000, "Muskel: Brust gesamt 500+500 (Warmup raus)");
+eq(allMuscle.Beine, 600, "Muskel: Beine gesamt 600");
+
+// Zeitraum-Filter ab Datum (nur das spätere Training).
+const sinceMuscle = app.volumeByMuscle(wsMuscle, exLib, "2026-02-10");
+eq(sinceMuscle.Brust, 500, "Muskel: ab 2026-02-10 nur zweites Training (Brust 500)");
+eq(sinceMuscle.Beine, undefined, "Muskel: Beine vor dem Zeitraum -> nicht enthalten");
+
+// Unbekannte Übung -> „Sonstige“.
+const wsUnknown = [{ date: "2026-02-01", entries: [{ exerciseId: "ghost", sets: [{ weight: 50, reps: 10, done: true, type: "work" }] }] }];
+eq(app.volumeByMuscle(wsUnknown, exLib, "").Sonstige, 500, "Muskel: unbekannte Übung -> Sonstige");
+
 /* ---- Ergebnis ---- */
 console.log(`\nKrafttraining-Tests: ${passed} ok, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

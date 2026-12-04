@@ -294,6 +294,30 @@ eq(app.syncDecision(100, 200, 50, true, true, true), "conflict", "Sync: Erstabgl
 eq(app.syncDecision(100, 200, 100, true, true, true), "apply", "Sync: Remote neuer, kein Lokal-Edit seit Sync => apply");
 eq(app.syncDecision(150, 200, 100, true, true, true), "conflict", "Sync: Remote neuer, aber Lokal-Edit seit Sync => conflict");
 
+/* ---- Übungsbibliothek mit Equipment (#2) ---- */
+const seeded2 = app.migrate(null);
+ok(seeded2.exercises.length >= 50, "Bibliothek: viele Standardübungen vorbefüllt (>=50)");
+ok(seeded2.exercises.every(function (e) { return app.EQUIPMENT.indexOf(e.equipment) !== -1; }),
+  "Bibliothek: jede Übung hat gültiges Equipment");
+ok(seeded2.exercises.some(function (e) { return e.equipment === "Langhantel"; }),
+  "Bibliothek: enthält Langhantel-Übungen");
+ok(seeded2.exercises.some(function (e) { return e.equipment === "Kabel"; }),
+  "Bibliothek: enthält Kabel-Übungen");
+
+// migrate ergänzt/normalisiert Equipment an bestehenden Übungen.
+const mEq = app.migrate({ exercises: [
+  { id: "e1", name: "X", muscle: "Brust", equipment: "Langhantel" },
+  { id: "e2", name: "Y", muscle: "Arme" },               // fehlt -> Sonstige
+  { id: "e3", name: "Z", muscle: "Beine", equipment: "bogus" }, // ungültig -> Sonstige
+] });
+eq(mEq.exercises[0].equipment, "Langhantel", "Equipment: gültig bleibt");
+eq(mEq.exercises[1].equipment, "Sonstige", "Equipment: fehlend -> Sonstige");
+eq(mEq.exercises[2].equipment, "Sonstige", "Equipment: ungültig -> Sonstige");
+
+// EQUIPMENT-Liste exportiert und sinnvoll.
+ok(app.EQUIPMENT.indexOf("Kurzhantel") !== -1, "EQUIPMENT enthält Kurzhantel");
+ok(app.EQUIPMENT.indexOf("Körpergewicht") !== -1, "EQUIPMENT enthält Körpergewicht");
+
 /* ---- Ergebnis ---- */
 console.log(`\nKrafttraining-Tests: ${passed} ok, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

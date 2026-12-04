@@ -45,7 +45,9 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   `app.js`, `styles.css`, `manifest.webmanifest`, `sw.js`, Icons). Oben links
   führt **„← Apps"** zurück zum Launcher.
 - **App #2 – Krafttraining:** `apps/strength/` (eigenständige PWA). Krafttraining
-  protokollieren: **Übungsbibliothek** (vorbefüllt), **Training** mit Sätzen
+  protokollieren: **große vorbefüllte Übungsbibliothek** (~70 Übungen nach
+  Muskelgruppe **und** Equipment Langhantel/Kurzhantel/Maschine/Kabel/Körpergewicht,
+  filterbar; „Bibliothek auffüllen“ ergänzt fehlende Standardübungen), **Training** mit Sätzen
   (Gewicht × Wiederholungen, abhaken; **Satztypen** Arbeit/Aufwärmen/Drop — Aufwärm-
   sätze zählen nicht ins Volumen; optionales **RPE** je Satz; **„Letztes Mal“**-Anzeige
   der vorigen Werte), **Satzpausen-Timer** mit Signalton (eigener

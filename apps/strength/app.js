@@ -28,17 +28,83 @@
   var LB_PER_KG = 2.2046226218;
 
   var MUSCLES = ["Brust", "Rücken", "Beine", "Schultern", "Arme", "Bauch", "Ganzkörper", "Sonstige"];
+  var EQUIPMENT = ["Langhantel", "Kurzhantel", "Maschine", "Kabel", "Körpergewicht", "Sonstige"];
 
-  // Vorbefüllte Standardübungen beim allerersten Start.
-  var DEFAULT_EXERCISES = [
-    ["Bankdrücken", "Brust"],
-    ["Kniebeuge", "Beine"],
-    ["Kreuzheben", "Rücken"],
-    ["Schulterdrücken", "Schultern"],
-    ["Klimmzug", "Rücken"],
-    ["Langhantelrudern", "Rücken"],
-    ["Bizeps-Curl", "Arme"],
-    ["Beinpresse", "Beine"],
+  // Kuratierte Übungsbibliothek (Name, Muskelgruppe, Equipment). Wird beim
+  // ersten Start angelegt und per „Bibliothek auffüllen“ idempotent ergänzt.
+  var DEFAULT_LIBRARY = [
+    // Brust
+    ["Bankdrücken", "Brust", "Langhantel"],
+    ["Schrägbankdrücken", "Brust", "Langhantel"],
+    ["Negativbankdrücken", "Brust", "Langhantel"],
+    ["Kurzhantel-Bankdrücken", "Brust", "Kurzhantel"],
+    ["Schrägbank-Kurzhanteldrücken", "Brust", "Kurzhantel"],
+    ["Kurzhantel-Fliegende", "Brust", "Kurzhantel"],
+    ["Brustpresse (Maschine)", "Brust", "Maschine"],
+    ["Pec Deck / Butterfly", "Brust", "Maschine"],
+    ["Kabel-Crossover", "Brust", "Kabel"],
+    ["Liegestütze", "Brust", "Körpergewicht"],
+    ["Dips (Brust)", "Brust", "Körpergewicht"],
+    // Rücken
+    ["Kreuzheben", "Rücken", "Langhantel"],
+    ["Langhantelrudern", "Rücken", "Langhantel"],
+    ["T-Bar-Rudern", "Rücken", "Langhantel"],
+    ["Kurzhantelrudern (einarmig)", "Rücken", "Kurzhantel"],
+    ["Klimmzug", "Rücken", "Körpergewicht"],
+    ["Latzug", "Rücken", "Kabel"],
+    ["Kabelrudern (sitzend)", "Rücken", "Kabel"],
+    ["Rudermaschine", "Rücken", "Maschine"],
+    ["Überzüge (Kabel)", "Rücken", "Kabel"],
+    ["Hyperextension", "Rücken", "Körpergewicht"],
+    // Beine
+    ["Kniebeuge", "Beine", "Langhantel"],
+    ["Frontkniebeuge", "Beine", "Langhantel"],
+    ["Rumänisches Kreuzheben", "Beine", "Langhantel"],
+    ["Ausfallschritte", "Beine", "Kurzhantel"],
+    ["Bulgarische Split-Kniebeuge", "Beine", "Kurzhantel"],
+    ["Beinpresse", "Beine", "Maschine"],
+    ["Beinstrecker", "Beine", "Maschine"],
+    ["Beinbeuger (liegend)", "Beine", "Maschine"],
+    ["Wadenheben (stehend)", "Beine", "Maschine"],
+    ["Hip Thrust", "Beine", "Langhantel"],
+    ["Goblet-Kniebeuge", "Beine", "Kurzhantel"],
+    // Schultern
+    ["Schulterdrücken (Langhantel)", "Schultern", "Langhantel"],
+    ["Schulterdrücken (Kurzhantel)", "Schultern", "Kurzhantel"],
+    ["Arnold-Drücken", "Schultern", "Kurzhantel"],
+    ["Seitheben", "Schultern", "Kurzhantel"],
+    ["Frontheben", "Schultern", "Kurzhantel"],
+    ["Reverse Flys", "Schultern", "Kurzhantel"],
+    ["Face Pulls", "Schultern", "Kabel"],
+    ["Schulterpresse (Maschine)", "Schultern", "Maschine"],
+    ["Aufrechtes Rudern", "Schultern", "Langhantel"],
+    ["Shrugs (Nacken)", "Schultern", "Kurzhantel"],
+    // Arme
+    ["Bizeps-Curl (Langhantel)", "Arme", "Langhantel"],
+    ["Bizeps-Curl (Kurzhantel)", "Arme", "Kurzhantel"],
+    ["Hammer-Curls", "Arme", "Kurzhantel"],
+    ["Konzentrationscurls", "Arme", "Kurzhantel"],
+    ["SZ-Curls", "Arme", "Langhantel"],
+    ["Kabel-Bizepscurls", "Arme", "Kabel"],
+    ["Trizepsdrücken (Kabel)", "Arme", "Kabel"],
+    ["Trizeps-Seil (Kabel)", "Arme", "Kabel"],
+    ["Französisches Drücken", "Arme", "Langhantel"],
+    ["Enges Bankdrücken", "Arme", "Langhantel"],
+    ["Dips (Trizeps)", "Arme", "Körpergewicht"],
+    ["Kickbacks", "Arme", "Kurzhantel"],
+    // Bauch
+    ["Crunches", "Bauch", "Körpergewicht"],
+    ["Beinheben (hängend)", "Bauch", "Körpergewicht"],
+    ["Plank", "Bauch", "Körpergewicht"],
+    ["Russian Twists", "Bauch", "Körpergewicht"],
+    ["Bauchmaschine (Crunch)", "Bauch", "Maschine"],
+    ["Kabel-Crunch", "Bauch", "Kabel"],
+    ["Beinheben (liegend)", "Bauch", "Körpergewicht"],
+    // Ganzkörper
+    ["Clean & Press", "Ganzkörper", "Langhantel"],
+    ["Kettlebell Swing", "Ganzkörper", "Sonstige"],
+    ["Thruster", "Ganzkörper", "Langhantel"],
+    ["Burpees", "Ganzkörper", "Körpergewicht"],
   ];
 
   var state = null;
@@ -58,8 +124,8 @@
   }
 
   function seedExercises() {
-    return DEFAULT_EXERCISES.map(function (e) {
-      return { id: uid(), name: e[0], muscle: e[1], note: "" };
+    return DEFAULT_LIBRARY.map(function (e) {
+      return { id: uid(), name: e[0], muscle: e[1], equipment: e[2], note: "" };
     });
   }
 
@@ -78,6 +144,7 @@
             id: typeof e.id === "string" && e.id ? e.id : uid(),
             name: e.name.slice(0, 120),
             muscle: MUSCLES.indexOf(e.muscle) !== -1 ? e.muscle : "Sonstige",
+            equipment: EQUIPMENT.indexOf(e.equipment) !== -1 ? e.equipment : "Sonstige",
             note: typeof e.note === "string" ? e.note.slice(0, 300) : "",
           };
         });
@@ -1114,6 +1181,21 @@
     if (selected) sel.value = selected;
   }
 
+  function fillEquipmentSelect(sel, selected, withAll) {
+    sel.innerHTML = "";
+    if (withAll) {
+      var all = document.createElement("option");
+      all.value = ""; all.textContent = "Alle Geräte";
+      sel.appendChild(all);
+    }
+    EQUIPMENT.forEach(function (eq) {
+      var o = document.createElement("option");
+      o.value = eq; o.textContent = eq;
+      sel.appendChild(o);
+    });
+    if (selected) sel.value = selected;
+  }
+
   function fillExerciseSelect(sel) {
     var prev = sel.value;
     sel.innerHTML = "";
@@ -1133,7 +1215,8 @@
       var grp = document.createElement("optgroup"); grp.label = m;
       byMuscle[m].sort(function (a, b) { return a.name.localeCompare(b.name, "de"); })
         .forEach(function (e) {
-          var o = document.createElement("option"); o.value = e.id; o.textContent = e.name;
+          var o = document.createElement("option"); o.value = e.id;
+          o.textContent = e.name + (e.equipment && e.equipment !== "Sonstige" ? " · " + e.equipment : "");
           grp.appendChild(o);
         });
       sel.appendChild(grp);
@@ -1143,25 +1226,30 @@
 
   function renderExercises() {
     fillMuscleSelect(els.exerciseMuscle, editingExerciseId ? undefined : els.exerciseMuscle.value);
+    if (els.exerciseEquipment && !els.exerciseEquipment.value) fillEquipmentSelect(els.exerciseEquipment, editingExerciseId ? undefined : null, false);
+    if (els.exerciseEquipFilter && !els.exerciseEquipFilter.options.length) fillEquipmentSelect(els.exerciseEquipFilter, "", true);
     var list = els.exercisesList;
     list.innerHTML = "";
     var q = els.exerciseSearch.value.trim().toLowerCase();
+    var equipFilter = els.exerciseEquipFilter ? els.exerciseEquipFilter.value : "";
     var items = state.exercises.filter(function (e) {
+      if (equipFilter && e.equipment !== equipFilter) return false;
       if (!q) return true;
-      return (e.name + " " + e.muscle + " " + e.note).toLowerCase().indexOf(q) !== -1;
+      return (e.name + " " + e.muscle + " " + (e.equipment || "") + " " + e.note).toLowerCase().indexOf(q) !== -1;
     }).sort(function (a, b) { return a.name.localeCompare(b.name, "de"); });
 
     if (!items.length) {
-      list.innerHTML = '<p class="muted">' + (q ? "Keine Treffer." : "Noch keine Übungen.") + "</p>";
+      list.innerHTML = '<p class="muted">' + (q || equipFilter ? "Keine Treffer." : "Noch keine Übungen.") + "</p>";
       return;
     }
     items.forEach(function (e) {
       var row = document.createElement("div");
       row.className = "ex-row" + (e.id === editingExerciseId ? " editing" : "");
+      var meta = e.muscle + (e.equipment && e.equipment !== "Sonstige" ? " · " + e.equipment : "") + (e.note ? " · " + e.note : "");
       row.innerHTML =
         '<div class="ex-info">' +
           '<div class="ex-name">' + escapeHtml(e.name) + '</div>' +
-          '<div class="ex-meta">' + escapeHtml(e.muscle) + (e.note ? " · " + escapeHtml(e.note) : "") + '</div>' +
+          '<div class="ex-meta">' + escapeHtml(meta) + '</div>' +
         '</div>' +
         '<div class="ex-actions">' +
           '<button class="icon-btn" data-act="edit" title="Bearbeiten">✎</button>' +
@@ -1178,19 +1266,21 @@
     var name = els.exerciseName.value.trim();
     if (!name) return;
     var muscle = els.exerciseMuscle.value;
+    var equipment = els.exerciseEquipment.value || "Sonstige";
     var note = els.exerciseNote.value.trim();
     if (editingExerciseId) {
       var ex = exerciseById(editingExerciseId);
-      if (ex) { ex.name = name.slice(0, 120); ex.muscle = muscle; ex.note = note.slice(0, 300); }
+      if (ex) { ex.name = name.slice(0, 120); ex.muscle = muscle; ex.equipment = equipment; ex.note = note.slice(0, 300); }
       cancelEditExercise();
       snackbar("Übung aktualisiert.");
     } else {
-      state.exercises.push({ id: uid(), name: name.slice(0, 120), muscle: muscle, note: note.slice(0, 300) });
+      state.exercises.push({ id: uid(), name: name.slice(0, 120), muscle: muscle, equipment: equipment, note: note.slice(0, 300) });
       snackbar("Übung hinzugefügt.");
     }
     saveState();
     els.exerciseForm.reset();
     fillMuscleSelect(els.exerciseMuscle);
+    fillEquipmentSelect(els.exerciseEquipment, null, false);
     renderExercises();
   }
 
@@ -1198,6 +1288,7 @@
     editingExerciseId = e.id;
     els.exerciseName.value = e.name;
     fillMuscleSelect(els.exerciseMuscle, e.muscle);
+    fillEquipmentSelect(els.exerciseEquipment, e.equipment || "Sonstige", false);
     els.exerciseNote.value = e.note || "";
     els.exerciseSubmitBtn.textContent = "Änderungen speichern";
     els.exerciseCancelBtn.hidden = false;
@@ -1210,7 +1301,26 @@
     els.exerciseSubmitBtn.textContent = "Übung hinzufügen";
     els.exerciseCancelBtn.hidden = true;
     fillMuscleSelect(els.exerciseMuscle);
+    fillEquipmentSelect(els.exerciseEquipment, null, false);
     renderExercises();
+  }
+
+  // „Bibliothek auffüllen“ (#2): fehlende Standardübungen (nach Name, case-insensitiv)
+  // ergänzen — idempotent, nichts wird überschrieben oder gelöscht.
+  function fillLibrary() {
+    var have = {};
+    state.exercises.forEach(function (e) { have[e.name.trim().toLowerCase()] = true; });
+    var added = 0;
+    DEFAULT_LIBRARY.forEach(function (d) {
+      var key = d[0].trim().toLowerCase();
+      if (have[key]) return;
+      state.exercises.push({ id: uid(), name: d[0], muscle: d[1], equipment: d[2], note: "" });
+      have[key] = true;
+      added++;
+    });
+    saveState();
+    renderExercises();
+    snackbar(added > 0 ? (added + (added === 1 ? " Übung ergänzt." : " Übungen ergänzt.")) : "Bibliothek ist bereits vollständig.");
   }
 
   function deleteExercise(e) {
@@ -2118,7 +2228,8 @@
       "focusRestMinus:focus-rest-minus", "focusRestPlus:focus-rest-plus", "focusRestSkip:focus-rest-skip",
       "focusFinishSub:focus-finish-sub", "focusFinishBtn:focus-finish-btn", "focusAddMore:focus-add-more",
       "focusWorkoutTimer:focus-workout-timer", "focusWorkoutVolume:focus-workout-volume",
-      "exerciseForm:exercise-form", "exerciseName:exercise-name", "exerciseMuscle:exercise-muscle",
+      "exerciseForm:exercise-form", "exerciseName:exercise-name", "exerciseMuscle:exercise-muscle", "exerciseEquipment:exercise-equipment",
+      "exerciseEquipFilter:exercise-equip-filter", "fillLibraryBtn:fill-library-btn",
       "exerciseNote:exercise-note", "exerciseSubmitBtn:exercise-submit-btn", "exerciseCancelBtn:exercise-cancel-btn",
       "exerciseSearch:exercise-search", "exercisesList:exercises-list",
       "historySummary:history-summary", "historyList:history-list",
@@ -2183,6 +2294,8 @@
     els.exerciseForm.addEventListener("submit", saveExerciseForm);
     els.exerciseCancelBtn.addEventListener("click", cancelEditExercise);
     els.exerciseSearch.addEventListener("input", renderExercises);
+    els.exerciseEquipFilter.addEventListener("change", renderExercises);
+    els.fillLibraryBtn.addEventListener("click", fillLibrary);
 
     // Statistik
     els.prExercise.addEventListener("change", function () { saveState(); renderPrDetail(); });
@@ -2237,6 +2350,8 @@
     cacheEls();
     applyTheme(getTheme());
     fillMuscleSelect(els.exerciseMuscle);
+    fillEquipmentSelect(els.exerciseEquipment, null, false);
+    fillEquipmentSelect(els.exerciseEquipFilter, "", true);
     wireEvents();
     wireSyncEvents();
     refreshAll();
@@ -2286,7 +2401,7 @@
       volumeByMuscle: volumeByMuscle,
       syncDecision: syncDecision, stateHasData: stateHasData,
       clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,
-      MUSCLES: MUSCLES,
+      MUSCLES: MUSCLES, EQUIPMENT: EQUIPMENT,
     };
   }
 })();

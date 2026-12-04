@@ -119,16 +119,23 @@
           <label>Muskelgruppe
             <select id="exercise-muscle"></select>
           </label>
+          <label>Equipment
+            <select id="exercise-equipment"></select>
+          </label>
         </div>
         <label>Notiz (optional)
-          <input type="text" id="exercise-note" placeholder="z. B. Langhantel, breiter Griff" maxlength="200" />
+          <input type="text" id="exercise-note" placeholder="z. B. breiter Griff" maxlength="200" />
         </label>
         <div class="card-form-actions">
           <button type="submit" class="primary-btn" id="exercise-submit-btn">Übung hinzufügen</button>
           <button type="button" id="exercise-cancel-btn" class="secondary-btn" hidden>Abbrechen</button>
         </div>
       </form>
-      <input type="search" id="exercise-search" class="card-search" placeholder="🔍 Übungen durchsuchen …" aria-label="Übungen durchsuchen" />
+      <div class="exercise-filters">
+        <input type="search" id="exercise-search" class="card-search" placeholder="🔍 Übungen durchsuchen …" aria-label="Übungen durchsuchen" />
+        <select id="exercise-equip-filter" class="equip-filter" aria-label="Nach Equipment filtern"></select>
+        <button id="fill-library-btn" class="secondary-btn" title="Fehlende Standardübungen ergänzen">Bibliothek auffüllen</button>
+      </div>
       <div id="exercises-list" class="exercises-list"></div>
     </section>
 

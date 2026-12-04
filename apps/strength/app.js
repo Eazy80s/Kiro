@@ -430,6 +430,11 @@
     ]);
     vibrate([120, 60, 120]);
   }
+  // Countdown-Tick in den letzten Sekunden der Pause: kurzer, tiefer, dezenter
+  // Ton („mach dich bereit“) — klar unterscheidbar vom hellen Ende-Signal.
+  function soundTick() {
+    playTones([{ freq: 660, start: 0, dur: 0.07 }]);
+  }
   // Erfolgs-Melodie beim Training-Beenden (#3): kurzes „Tada“ (an Ton-Schalter gekoppelt).
   function soundFinish() {
     playTones([
@@ -540,6 +545,9 @@
   var restBeeped = false;
   // Nächster Satz-Index, zu dem der Fokus-Modus nach der Pause springt (-1 = keiner).
   var restNextIndex = -1;
+  // Letzte Sekunde, in der ein Countdown-Tick gespielt wurde (verhindert
+  // Mehrfach-Ticks, da tickRest 4×/Sek. läuft). -1 = noch keiner.
+  var lastTickSecond = -1;
 
   function renderWorkout() {
     var active = state.active;
@@ -792,6 +800,7 @@
     restActive = true;
     restEndsAt = Date.now() + seconds * 1000;
     restBeeped = false;
+    lastTickSecond = -1;
     restNextIndex = typeof nextIndex === "number" ? nextIndex : -1;
     soundRestStart(); // #2: Ton beim Wechsel Satz -> Satzpause
     if (restTickTimer) clearInterval(restTickTimer);
@@ -804,6 +813,7 @@
     if (!restActive) return;
     restEndsAt += delta * 1000;
     restBeeped = false;
+    lastTickSecond = -1; // nach +/−15s Ticks neu zulassen
     renderRest();
     tickRest();
   }
@@ -837,6 +847,12 @@
     // Fokus-Pause-Screen
     els.focusCountdown.textContent = formatClock(rem);
     els.focusOverlay.classList.toggle("rest-ending", ending && !els.focusOverlay.hidden);
+
+    // Countdown-Tick in den letzten 5 Sekunden (5/4/3/2/1), je genau einmal.
+    if (ending && rem !== lastTickSecond) {
+      lastTickSecond = rem;
+      soundTick();
+    }
 
     if (rem <= 0 && !restBeeped) {
       restBeeped = true;

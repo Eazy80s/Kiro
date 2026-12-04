@@ -1792,6 +1792,85 @@
     renderBarChart(els.muscleChart, items.map(function (x) {
       return { label: x.muscle, raw: x.vol, display: kgToDisplay(x.vol) };
     }), unitLabel());
+    renderBodyMap(map); // #4: Körper-Heatmap mit demselben Zeitraum
+  }
+
+  // #4: Schematische Körper-Heatmap (Vorder- + Rückansicht). Regionen werden
+  // nach Trainingsvolumen eingefärbt (0–4 Stufen). "Ganzkörper" verteilt sich
+  // leicht auf mehrere Regionen; "Sonstige" bleibt neutral.
+  function renderBodyMap(volMap) {
+    var wrap = els.bodyMap;
+    if (!wrap) return;
+    volMap = volMap || {};
+    // Effektives Volumen je Region inkl. anteiligem Ganzkörper.
+    var whole = volMap["Ganzkörper"] || 0;
+    var region = {
+      Brust: (volMap["Brust"] || 0) + whole * 0.4,
+      Rücken: (volMap["Rücken"] || 0) + whole * 0.4,
+      Beine: (volMap["Beine"] || 0) + whole * 0.5,
+      Schultern: (volMap["Schultern"] || 0) + whole * 0.3,
+      Arme: (volMap["Arme"] || 0) + whole * 0.3,
+      Bauch: (volMap["Bauch"] || 0) + whole * 0.3,
+    };
+    var max = 0;
+    Object.keys(region).forEach(function (k) { if (region[k] > max) max = region[k]; });
+    function lvl(m) {
+      if (!region[m] || max <= 0) return 0;
+      var r = region[m] / max;
+      return r > 0.75 ? 4 : r > 0.5 ? 3 : r > 0.25 ? 2 : 1;
+    }
+    function cls(m) { return "bm-region level-" + lvl(m); }
+    function titleOf(m) { return m + ": " + kgToDisplay(Math.round(region[m] || 0)) + " " + unitLabel(); }
+
+    // Zwei schematische Körper: Vorderansicht (Brust/Bauch/Schultern/Arme/Beine),
+    // Rückansicht (Rücken/Schultern/Arme/Beine). Bewusst schematisch (keine
+    // anatomischen Details / keine Fremd-Assets).
+    wrap.innerHTML =
+      '<div class="body-figs">' +
+        bodyFrontSvg(cls, titleOf) +
+        bodyBackSvg(cls, titleOf) +
+      '</div>' +
+      '<div class="body-legend">' +
+        '<span class="muted">wenig</span>' +
+        '<span class="bm-swatch level-1"></span><span class="bm-swatch level-2"></span>' +
+        '<span class="bm-swatch level-3"></span><span class="bm-swatch level-4"></span>' +
+        '<span class="muted">viel</span>' +
+      '</div>';
+  }
+
+  function bodyFrontSvg(cls, titleOf) {
+    return '<svg class="body-svg" viewBox="0 0 120 220" role="img" aria-label="Körper Vorderansicht">' +
+      '<text x="60" y="12" text-anchor="middle" class="bm-label">Vorne</text>' +
+      // Kopf
+      '<circle cx="60" cy="30" r="10" class="bm-base"/>' +
+      // Schultern
+      '<path class="' + cls("Schultern") + '" d="M38 44 h44 l-4 12 h-36 z"><title>' + titleOf("Schultern") + '</title></path>' +
+      // Brust
+      '<path class="' + cls("Brust") + '" d="M42 57 h36 v22 h-36 z"><title>' + titleOf("Brust") + '</title></path>' +
+      // Bauch
+      '<path class="' + cls("Bauch") + '" d="M44 80 h32 v30 h-32 z"><title>' + titleOf("Bauch") + '</title></path>' +
+      // Arme (links+rechts)
+      '<path class="' + cls("Arme") + '" d="M30 46 h10 v44 h-10 z"><title>' + titleOf("Arme") + '</title></path>' +
+      '<path class="' + cls("Arme") + '" d="M80 46 h10 v44 h-10 z"><title>' + titleOf("Arme") + '</title></path>' +
+      // Beine (links+rechts)
+      '<path class="' + cls("Beine") + '" d="M44 112 h14 v70 h-14 z"><title>' + titleOf("Beine") + '</title></path>' +
+      '<path class="' + cls("Beine") + '" d="M62 112 h14 v70 h-14 z"><title>' + titleOf("Beine") + '</title></path>' +
+      '</svg>';
+  }
+
+  function bodyBackSvg(cls, titleOf) {
+    return '<svg class="body-svg" viewBox="0 0 120 220" role="img" aria-label="Körper Rückansicht">' +
+      '<text x="60" y="12" text-anchor="middle" class="bm-label">Hinten</text>' +
+      '<circle cx="60" cy="30" r="10" class="bm-base"/>' +
+      '<path class="' + cls("Schultern") + '" d="M38 44 h44 l-4 12 h-36 z"><title>' + titleOf("Schultern") + '</title></path>' +
+      // Rücken (oberer + unterer)
+      '<path class="' + cls("Rücken") + '" d="M42 57 h36 v53 h-36 z"><title>' + titleOf("Rücken") + '</title></path>' +
+      '<path class="' + cls("Arme") + '" d="M30 46 h10 v44 h-10 z"><title>' + titleOf("Arme") + '</title></path>' +
+      '<path class="' + cls("Arme") + '" d="M80 46 h10 v44 h-10 z"><title>' + titleOf("Arme") + '</title></path>' +
+      // Beine (Rückseite = Beine/Gesäß)
+      '<path class="' + cls("Beine") + '" d="M44 112 h14 v70 h-14 z"><title>' + titleOf("Beine") + '</title></path>' +
+      '<path class="' + cls("Beine") + '" d="M62 112 h14 v70 h-14 z"><title>' + titleOf("Beine") + '</title></path>' +
+      '</svg>';
   }
 
   // Jahres-Heatmap: letzte 52 Wochen, Zelle = Trainingsvolumen des Tages.
@@ -2234,7 +2313,7 @@
       "exerciseSearch:exercise-search", "exercisesList:exercises-list",
       "historySummary:history-summary", "historyList:history-list",
       "statsChips:stats-chips", "volumeChart:volume-chart", "prExercise:pr-exercise", "prDetail:pr-detail", "est1rmChart:est1rm-chart",
-      "trainingHeatmap:training-heatmap", "muscleChart:muscle-chart",
+      "trainingHeatmap:training-heatmap", "muscleChart:muscle-chart", "bodyMap:body-map",
       "trainingSettingsForm:training-settings-form", "unitSelect:unit-select", "defaultRest:default-rest", "barWeight:bar-weight", "soundOn:sound-on",
       "trainingSettingsStatus:training-settings-status",
       "exportBtn:export-btn", "importFile:import-file", "dataStatus:data-status", "resetBtn:reset-btn",

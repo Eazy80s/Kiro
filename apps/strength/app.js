@@ -53,6 +53,7 @@
       active: null,    // laufendes Training (gleiche Struktur wie ein workout) oder null
       settings: { unit: "kg", defaultRest: 90, sound: true, barWeight: 20 },
       ui: { lastStatsExerciseId: "", focusMode: false },
+      updatedAt: 0, // #8: „zuletzt gespeichert gewinnt“ beim Geräte-Sync
     };
   }
 
@@ -104,6 +105,7 @@
     if (Array.isArray(raw.templates)) {
       s.templates = raw.templates.map(function (t) { return normalizeTemplate(t, exIds); }).filter(Boolean);
     }
+    if (typeof raw.updatedAt === "number") s.updatedAt = raw.updatedAt;
     if (raw.ui && typeof raw.ui === "object") {
       if (typeof raw.ui.lastStatsExerciseId === "string") s.ui.lastStatsExerciseId = raw.ui.lastStatsExerciseId;
       s.ui.focusMode = raw.ui.focusMode === true;
@@ -175,6 +177,13 @@
   }
 
   function saveState() {
+    state.updatedAt = Date.now();
+    saveStateLocalOnly();
+    scheduleSyncUpload(); // #8: nach jeder Änderung debounced hochladen (wenn angemeldet)
+  }
+
+  // Nur lokal speichern, ohne Sync-Upload (z. B. beim Einspielen von Remote-Daten).
+  function saveStateLocalOnly() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
     catch (e) { snackbar("Speichern fehlgeschlagen (Speicher voll?)."); }
   }
@@ -1853,6 +1862,240 @@
     renderStats();
   }
 
+  /* ================= 9b. Geräte-Sync über Supabase (#8) =================
+     Eigene Tabelle strength_state (getrennt vom Studien-Tracker). Ein Dokument
+     pro Nutzer, JSON = kompletter Zustand. Konfliktstrategie „zuletzt
+     gespeichert gewinnt“ mit Substanz-Schutz (ein frisch gebootetes Gerät mit
+     nur Seed-Übungen überschreibt nie einen vollen Server-Stand). 1:1 am
+     Muster des Studien-Trackers. */
+  var SYNC_TABLE = "strength_state";
+  var SYNC_BACKUP_KEY = "strength-sync-backup";
+  var sb = null, syncUser = null, syncUploadTimer = null;
+  var syncApplying = false, initialPullDone = false, syncInFlight = false;
+  var lastSyncedRemoteTs = 0;
+
+  function syncConfigured() {
+    var c = window.SUPABASE_CONFIG;
+    return !!(c && c.url && c.anonKey &&
+      c.url.indexOf("DEINE_") !== 0 && c.anonKey.indexOf("DEIN_") !== 0 &&
+      window.supabase && typeof window.supabase.createClient === "function");
+  }
+
+  function setSyncStatus(msg) { if (els.syncStatus) els.syncStatus.textContent = msg || ""; }
+
+  function renderConnBadge() {
+    var el = els.connBadge;
+    if (!el) return;
+    var online = navigator.onLine !== false;
+    el.className = "conn-badge " + (online ? "online" : "offline");
+    el.textContent = online ? (syncUser ? "● Online · Sync aktiv" : "● Online")
+      : "● Offline · Änderungen werden lokal gespeichert";
+  }
+
+  function renderSyncUI() {
+    var out = els.syncLoggedOut, inn = els.syncLoggedIn;
+    if (!out || !inn) return;
+    if (!syncConfigured()) {
+      out.hidden = true; inn.hidden = true;
+      setSyncStatus("Sync nicht eingerichtet. Trage deine Supabase-Daten in apps/shared/supabase-config.js ein (Anleitung im README) und führe supabase-setup-strength.sql aus.");
+      return;
+    }
+    if (syncUser) {
+      out.hidden = true; inn.hidden = false;
+      if (els.syncUserEmail) els.syncUserEmail.textContent = syncUser.email || "";
+    } else { out.hidden = false; inn.hidden = true; }
+    renderConnBadge();
+  }
+
+  // Hat ein Zustand echten Nutzerinhalt? Workouts oder Vorlagen zählen; die
+  // vorbefüllten Standard-Übungen allein gelten NICHT als Daten (sonst würde ein
+  // frisches Gerät den vollen Server-Stand überschreiben).
+  function stateHasData(s) {
+    if (!s || typeof s !== "object") return false;
+    var ws = Array.isArray(s.workouts) ? s.workouts.length : 0;
+    var ts = Array.isArray(s.templates) ? s.templates.length : 0;
+    return (ws + ts) > 0;
+  }
+
+  // Reine Entscheidungslogik des Abgleichs (ohne Netz/DOM) — isoliert testbar.
+  function syncDecision(localTs, remoteTs, lastSeenTs, hasRemote, localHasData, remoteHasData) {
+    if (!hasRemote || !remoteHasData) return "upload";
+    if (!localHasData) return "apply";
+    if (!(remoteTs > localTs)) return "upload";
+    var localChangedSinceSync = localTs > lastSeenTs && lastSeenTs > 0;
+    var firstSyncWithData = lastSeenTs === 0;
+    return (localChangedSinceSync || firstSyncWithData) ? "conflict" : "apply";
+  }
+
+  function scheduleSyncUpload() {
+    if (!sb || !syncUser || syncApplying || !initialPullDone) return;
+    clearTimeout(syncUploadTimer);
+    syncUploadTimer = setTimeout(uploadState, 1200);
+  }
+
+  function uploadState() {
+    if (!sb || !syncUser) return Promise.resolve();
+    setSyncStatus("Synchronisiere …");
+    return sb.from(SYNC_TABLE).upsert({
+      user_id: syncUser.id, data: state, updated_at: new Date().toISOString(),
+    }).then(function (r) {
+      if (r.error) throw r.error;
+      setSyncStatus("Zuletzt synchronisiert: " + new Date().toLocaleTimeString("de-DE"));
+    }).catch(function (e) { setSyncStatus("Sync-Fehler: " + (e.message || e)); });
+  }
+
+  function applyRemote(doc) {
+    if (!doc || typeof doc !== "object") return;
+    syncApplying = true;
+    try {
+      state = migrate(doc);
+      saveStateLocalOnly();
+      refreshAll();
+    } finally { syncApplying = false; }
+  }
+
+  function backupBeforeOverwrite() {
+    try { localStorage.setItem(SYNC_BACKUP_KEY, JSON.stringify({ at: Date.now(), data: state })); } catch (e) {}
+  }
+
+  function pullAndMerge() {
+    if (!sb || !syncUser || syncInFlight) return Promise.resolve();
+    syncInFlight = true;
+    setSyncStatus("Lade Daten …");
+    return sb.from(SYNC_TABLE).select("data, updated_at").eq("user_id", syncUser.id).maybeSingle()
+      .then(function (res) {
+        if (res.error) throw res.error;
+        var data = res.data;
+        var localTs = state.updatedAt || 0;
+        var hasRemote = !!(data && data.data);
+        var remote = hasRemote ? data.data : null;
+        var remoteTs = hasRemote ? (remote.updatedAt || new Date(data.updated_at).getTime() || 0) : 0;
+        var decision = syncDecision(localTs, remoteTs, lastSyncedRemoteTs, hasRemote,
+          stateHasData(state), stateHasData(remote));
+
+        if (decision === "conflict") {
+          backupBeforeOverwrite();
+          var countOf = function (s) {
+            var w = (s && Array.isArray(s.workouts)) ? s.workouts.length : 0;
+            var t = (s && Array.isArray(s.templates)) ? s.templates.length : 0;
+            return w + " Trainings, " + t + " Vorlagen";
+          };
+          return modalConfirm({
+            title: "Sync-Konflikt",
+            message: "Lokaler Stand und Server-Stand unterscheiden sich.\n\n" +
+              "• Server: " + countOf(remote) + "\n• Dieses Gerät: " + countOf(state) + "\n\n" +
+              "„Server übernehmen“ lädt den Server-Stand (lokaler Stand bleibt als Sicherung).\n" +
+              "„Lokalen behalten“ lädt dein Gerät hoch.",
+            okText: "Server übernehmen", cancelText: "Lokalen behalten",
+          }).then(function (ok) {
+            if (ok) { applyRemote(remote); lastSyncedRemoteTs = remoteTs; setSyncStatus("Server-Stand übernommen · lokale Sicherung erstellt."); }
+            else { return uploadState().then(function () { lastSyncedRemoteTs = state.updatedAt || Date.now(); setSyncStatus("Lokalen Stand behalten und hochgeladen."); }); }
+          });
+        } else if (decision === "apply") {
+          backupBeforeOverwrite();
+          applyRemote(remote);
+          lastSyncedRemoteTs = remoteTs;
+          setSyncStatus("Aktualisiert vom Server (neuere Daten übernommen).");
+        } else {
+          return uploadState().then(function () { lastSyncedRemoteTs = state.updatedAt || Date.now(); });
+        }
+      })
+      .then(function () { initialPullDone = true; })
+      .catch(function (e) { setSyncStatus("Sync-Fehler: " + (e.message || e)); })
+      .then(function () { syncInFlight = false; });
+  }
+
+  function restoreSyncBackup() {
+    var snap = null;
+    try { snap = JSON.parse(localStorage.getItem(SYNC_BACKUP_KEY) || "null"); } catch (e) {}
+    if (!snap || !snap.data) { setSyncStatus("Keine Sicherung vorhanden."); return; }
+    modalConfirm({
+      title: "Sicherung wiederherstellen",
+      message: "Lokale Sicherung vom " + new Date(snap.at).toLocaleString("de-DE") + " wiederherstellen? Der aktuelle Stand wird ersetzt.",
+      okText: "Wiederherstellen", danger: true,
+    }).then(function (ok) {
+      if (!ok) return;
+      applyRemote(snap.data);
+      saveState();
+      setSyncStatus("Lokale Sicherung wiederhergestellt.");
+    });
+  }
+
+  function initSync() {
+    renderSyncUI();
+    if (!syncConfigured()) return;
+    try { sb = window.supabase.createClient(window.SUPABASE_CONFIG.url, window.SUPABASE_CONFIG.anonKey); }
+    catch (e) { setSyncStatus("Sync-Client konnte nicht gestartet werden: " + (e.message || e)); return; }
+
+    sb.auth.getSession().then(function (res) {
+      syncUser = res && res.data && res.data.session ? res.data.session.user : null;
+      renderSyncUI();
+      if (syncUser) pullAndMerge();
+    }).catch(function () {});
+
+    sb.auth.onAuthStateChange(function (_event, session) {
+      var was = syncUser;
+      syncUser = session ? session.user : null;
+      renderSyncUI();
+      if (syncUser && !was) { initialPullDone = false; lastSyncedRemoteTs = 0; pullAndMerge(); }
+      if (!syncUser) { initialPullDone = false; }
+    });
+
+    window.addEventListener("online", function () { renderConnBadge(); if (syncUser) pullAndMerge(); });
+    window.addEventListener("offline", renderConnBadge);
+    // Beim Zurückkehren in den Tab abgleichen (anderes Gerät könnte geändert haben).
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && syncUser) pullAndMerge(); });
+  }
+
+  // Sync-UI-Events (Login/Logout/Magic-Link/Jetzt synchronisieren/Wiederherstellen).
+  function wireSyncEvents() {
+    if (els.syncPwForm) els.syncPwForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!sb) return;
+      var email = els.syncEmail.value.trim(), password = els.syncPassword.value;
+      if (!email || !password) return;
+      setSyncStatus("Anmeldung läuft …");
+      sb.auth.signInWithPassword({ email: email, password: password }).then(function (r) {
+        if (r.error) throw r.error;
+      }).catch(function (err) {
+        var msg = (err && (err.message || err.error_description)) || String(err);
+        if (/invalid login|invalid_credentials|credentials/i.test(msg)) setSyncStatus("E-Mail oder Passwort falsch. Noch kein Konto? Auf „Registrieren“ tippen.");
+        else setSyncStatus("Anmeldung fehlgeschlagen: " + msg);
+      });
+    });
+    if (els.syncRegisterBtn) els.syncRegisterBtn.addEventListener("click", function () {
+      if (!sb) return;
+      var email = els.syncEmail.value.trim(), password = els.syncPassword.value;
+      if (!email || password.length < 6) { setSyncStatus("Bitte E-Mail und ein Passwort (min. 6 Zeichen) eingeben."); return; }
+      setSyncStatus("Konto wird erstellt …");
+      sb.auth.signUp({ email: email, password: password }).then(function (r) {
+        if (r.error) throw r.error;
+        if (r.data && r.data.session) setSyncStatus("Konto erstellt und angemeldet.");
+        else setSyncStatus("Konto erstellt. Falls eine Bestätigungsmail kommt: einmal bestätigen, danach anmelden.");
+      }).catch(function (err) {
+        var msg = (err && (err.message || err.error_description)) || String(err);
+        if (/already registered|already exists|user_already/i.test(msg)) setSyncStatus("Für diese E-Mail gibt es schon ein Konto — bitte „Anmelden“.");
+        else setSyncStatus("Registrierung fehlgeschlagen: " + msg);
+      });
+    });
+    if (els.syncMagicForm) els.syncMagicForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      if (!sb) return;
+      var email = els.syncMagicEmail.value.trim();
+      if (!email) return;
+      setSyncStatus("Anmeldelink wird gesendet …");
+      sb.auth.signInWithOtp({ email: email, options: { emailRedirectTo: window.location.href } }).then(function (r) {
+        if (r.error) throw r.error;
+        setSyncStatus("Anmeldelink gesendet. Öffne ihn auf diesem Gerät.");
+      }).catch(function (err) { setSyncStatus("Konnte Link nicht senden: " + ((err && err.message) || err)); });
+    });
+    if (els.syncNowBtn) els.syncNowBtn.addEventListener("click", function () { pullAndMerge(); });
+    if (els.syncRestoreBtn) els.syncRestoreBtn.addEventListener("click", restoreSyncBackup);
+    if (els.syncLogoutBtn) els.syncLogoutBtn.addEventListener("click", function () {
+      if (sb) sb.auth.signOut().then(function () { setSyncStatus("Abgemeldet. Die App läuft weiterhin lokal."); });
+    });
+  }
+
   /* ================= 10. Event-Verdrahtung & Start ================= */
 
   function cacheEls() {
@@ -1884,6 +2127,12 @@
       "trainingSettingsForm:training-settings-form", "unitSelect:unit-select", "defaultRest:default-rest", "barWeight:bar-weight", "soundOn:sound-on",
       "trainingSettingsStatus:training-settings-status",
       "exportBtn:export-btn", "importFile:import-file", "dataStatus:data-status", "resetBtn:reset-btn",
+      // Sync (#8)
+      "syncLoggedOut:sync-logged-out", "syncLoggedIn:sync-logged-in", "syncUserEmail:sync-user-email",
+      "syncStatus:sync-status", "connBadge:conn-badge",
+      "syncPwForm:sync-pw-form", "syncEmail:sync-email", "syncPassword:sync-password", "syncRegisterBtn:sync-register-btn",
+      "syncMagicForm:sync-login-form", "syncMagicEmail:sync-magic-email",
+      "syncNowBtn:sync-now-btn", "syncRestoreBtn:sync-restore-btn", "syncLogoutBtn:sync-logout-btn",
     ].forEach(function (spec) {
       var parts = spec.split(":"); els[parts[0]] = $(parts[1] || parts[0]);
     });
@@ -1989,8 +2238,10 @@
     applyTheme(getTheme());
     fillMuscleSelect(els.exerciseMuscle);
     wireEvents();
+    wireSyncEvents();
     refreshAll();
     maybeNotifyActiveWorkout();
+    initSync(); // #8: Geräte-Sync starten (no-op ohne Config/Netz)
   }
 
   // #4: Beim Start auf ein noch laufendes Training hinweisen (Fortsetzen/Verwerfen).
@@ -2033,6 +2284,7 @@
       est1RMSeries: est1RMSeries, restRemaining: restRemaining, normalizeRpe: normalizeRpe,
       platesPerSide: platesPerSide, defaultPlates: defaultPlates,
       volumeByMuscle: volumeByMuscle,
+      syncDecision: syncDecision, stateHasData: stateHasData,
       clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,
       MUSCLES: MUSCLES,
     };

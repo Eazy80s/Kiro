@@ -282,6 +282,14 @@ tr.row-warmup td input { font-style: italic; }
 .check-label { flex-direction: row !important; align-items: center; gap: 8px !important; }
 .check-label input { width: auto; }
 
+/* Sync (#8) */
+.sync-pw-form { display: flex; flex-direction: column; gap: 10px; margin-bottom: 10px; max-width: 360px; }
+.sync-magic { margin-top: 6px; }
+.sync-magic summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
+.conn-badge { display: inline-block; font-size: 0.82rem; font-weight: 600; margin-top: 8px; }
+.conn-badge.online { color: var(--good); }
+.conn-badge.offline { color: var(--warn); }
+
 /* ---- Snackbar ---- */
 .snackbar {
   position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%) translateY(40px);

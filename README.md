@@ -53,7 +53,10 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   **Scheibenrechner** (welche Hantelscheiben pro Seite, Stangengewicht einstellbar),
   **Verlauf** und **Statistik** (Gesamtvolumen,
   persönliche Rekorde, geschätztes 1RM nach Epley, Balken-Charts, **Jahres-Heatmap**
-  der Trainingstage, **Volumen je Muskelgruppe** mit Zeitraum Woche/Monat/Gesamt). **Trainings-
+  der Trainingstage, **Volumen je Muskelgruppe** mit Zeitraum Woche/Monat/Gesamt).
+  **Geräte-Sync** (Supabase, optional) mit demselben Konto wie der Launcher —
+  eigene Tabelle `strength_state`, „zuletzt gespeichert gewinnt“, lokale Sicherung
+  und Online/Offline-Anzeige (siehe `supabase-setup-strength.sql`). **Trainings-
   Vorlagen** (z. B. „Push Day“) mit Ziel-Sätzen/-Wiederholungen/-Gewicht, die beim
   Start vorausgefüllt werden. Bildschirmfüllender **Fokus-Modus**: zeigt immer genau
   einen Zustand groß (aktiver Satz bzw. Satzpause), springt nach der Pause automatisch
@@ -94,6 +97,8 @@ Supabase-Projekt synchronisiert die App automatisch zwischen Mac und iPhone.
 1. Konto auf <https://supabase.com> anlegen → **New project** erstellen.
 2. **SQL Editor** öffnen → Inhalt von [`supabase-setup.sql`](supabase-setup.sql) einfügen → **Run**.
    (Legt die Tabelle `app_state` an und schützt sie per Row-Level-Security.)
+   Für den **Krafttraining**-Sync zusätzlich [`supabase-setup-strength.sql`](supabase-setup-strength.sql)
+   ausführen (eigene Tabelle `strength_state`, dasselbe Konto).
 3. **Project Settings → API** öffnen und zwei Werte kopieren:
    - **Project URL**
    - **anon public** Key
@@ -144,7 +149,8 @@ Bei jedem Push laufen beide Tests automatisch über GitHub Actions.
 | `apps/strength/app.js` | Gesamte Logik der Krafttraining-App (IIFE; Volumen, 1RM, PRs, Satzpausen-Timer) |
 | `apps/strength/manifest.webmanifest`, `apps/strength/sw.js`, `apps/strength/icon*` | PWA (installierbar/offline) |
 | `apps/shared/supabase-config.js` | Supabase-Zugangsdaten, von Launcher **und** Apps gemeinsam genutzt (Platzhalter — selbst ausfüllen) |
-| `supabase-setup.sql` | Einmaliges SQL-Setup für dein Supabase-Projekt |
+| `supabase-setup.sql` | Einmaliges SQL-Setup (Studien-Tracker, Tabelle `app_state`) |
+| `supabase-setup-strength.sql` | Einmaliges SQL-Setup (Krafttraining, Tabelle `strength_state`) |
 | `tests/logic.test.js` | Automatisierte Tests der Rechenlogik |
 | `tests/security.test.mjs` | Sicherheits-/Migrationstests gegen die echte `app.js` |
 | `tests/strength.test.mjs` | Logik-/Migrationstests der Krafttraining-App (Volumen, 1RM, PRs, Timer) gegen die echte `app.js` |

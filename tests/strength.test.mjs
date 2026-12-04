@@ -276,6 +276,24 @@ eq(sinceMuscle.Beine, undefined, "Muskel: Beine vor dem Zeitraum -> nicht enthal
 const wsUnknown = [{ date: "2026-02-01", entries: [{ exerciseId: "ghost", sets: [{ weight: 50, reps: 10, done: true, type: "work" }] }] }];
 eq(app.volumeByMuscle(wsUnknown, exLib, "").Sonstige, 500, "Muskel: unbekannte Übung -> Sonstige");
 
+/* ---- Häppchen D: Sync-Entscheidungslogik ---- */
+
+// stateHasData: Workouts/Vorlagen zählen; Seed-Übungen allein NICHT.
+eq(app.stateHasData({ exercises: [{ id: "e1" }], workouts: [], templates: [] }), false,
+  "Sync: nur Übungen (Seed) => keine Daten");
+eq(app.stateHasData({ workouts: [{ id: "w" }] }), true, "Sync: ein Workout => Daten");
+eq(app.stateHasData({ templates: [{ id: "t" }] }), true, "Sync: eine Vorlage => Daten");
+eq(app.stateHasData(null), false, "Sync: null => keine Daten");
+
+// syncDecision(localTs, remoteTs, lastSeenTs, hasRemote, localHasData, remoteHasData)
+eq(app.syncDecision(100, 0, 0, false, true, false), "upload", "Sync: kein Remote => upload");
+eq(app.syncDecision(100, 200, 0, true, false, true), "apply", "Sync: lokal leer, Remote hat Daten => apply");
+eq(app.syncDecision(100, 200, 0, true, true, false), "upload", "Sync: Remote ohne Daten => upload");
+eq(app.syncDecision(200, 100, 50, true, true, true), "upload", "Sync: lokal neuer => upload");
+eq(app.syncDecision(100, 200, 50, true, true, true), "conflict", "Sync: Erstabgleich beidseits Daten => conflict");
+eq(app.syncDecision(100, 200, 100, true, true, true), "apply", "Sync: Remote neuer, kein Lokal-Edit seit Sync => apply");
+eq(app.syncDecision(150, 200, 100, true, true, true), "conflict", "Sync: Remote neuer, aber Lokal-Edit seit Sync => conflict");
+
 /* ---- Ergebnis ---- */
 console.log(`\nKrafttraining-Tests: ${passed} ok, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

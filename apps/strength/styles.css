@@ -270,9 +270,9 @@ tr.row-warmup td input { font-style: italic; }
 .body-map { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 .body-figs { display: flex; gap: 24px; justify-content: center; flex-wrap: wrap; }
 .body-svg { width: 150px; height: auto; max-width: 44vw; }
-.bm-label { font-size: 16px; fill: var(--muted); font-weight: 700; }
-.bm-base { fill: var(--surface-2); stroke: var(--border); stroke-width: 1; }
-.bm-region { fill: color-mix(in srgb, var(--surface-2) 70%, transparent); stroke: var(--border); stroke-width: 0.6; transition: fill 0.2s; }
+.bm-label { font-size: 14px; fill: var(--muted); font-weight: 700; }
+.bm-base { fill: var(--surface-2); }
+.bm-region { fill: color-mix(in srgb, var(--accent) 22%, var(--surface-2)); stroke: var(--bg); stroke-width: 1; transition: fill 0.2s; }
 .bm-region.level-1 { fill: color-mix(in srgb, var(--accent) 28%, var(--surface-2)); }
 .bm-region.level-2 { fill: color-mix(in srgb, var(--accent) 50%, var(--surface-2)); }
 .bm-region.level-3 { fill: color-mix(in srgb, var(--accent) 75%, var(--surface-2)); }

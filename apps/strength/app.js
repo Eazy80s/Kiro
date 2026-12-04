@@ -1952,87 +1952,57 @@
   }
 
   function bodyFrontSvg(cls, titleOf) {
-    // Hilfsfunktion: eine Muskelregion aus (ggf. mehreren) Pfaden, alle in der
-    // Farbe der Gruppe, mit gemeinsamem Tooltip.
-    function reg(muscle, paths) {
-      return paths.map(function (d) {
-        return '<path class="' + cls(muscle) + '" d="' + d + '"><title>' + titleOf(muscle) + '</title></path>';
+    // Muskelregion als Grundform(en) (rect/ellipse) mit Klasse + Tooltip.
+    function e(muscle, shapes) {
+      return shapes.map(function (s) {
+        var tag = s.split(" ")[0];
+        return '<' + s + ' class="' + cls(muscle) + '"><title>' + titleOf(muscle) + '</title></' + tag + '>';
       }).join("");
     }
-    return '<svg class="body-svg" viewBox="0 0 200 430" role="img" aria-label="Körper Vorderansicht">' +
-      '<text x="100" y="14" text-anchor="middle" class="bm-label">Vorne</text>' +
-      // Grundsilhouette (Kontur) als neutrale Basis unter den Regionen.
-      '<path class="bm-base" d="M100 22 c11 0 19 8 19 19 c0 7 -3 12 -7 16 c10 3 20 8 27 15 c7 7 10 17 12 30 l6 44 c1 8 -1 14 -5 16 c-5 2 -9 -2 -11 -9 l-6 -26 l-3 40 c6 30 7 55 6 78 c3 22 6 45 4 74 c-1 10 -2 20 -5 30 c-2 7 -9 7 -11 0 c-3 -12 -5 -26 -6 -40 l-5 -52 l-11 0 l-5 52 c-1 14 -3 28 -6 40 c-2 7 -9 7 -11 0 c-3 -10 -4 -20 -5 -30 c-2 -29 1 -52 4 -74 c-1 -23 0 -48 6 -78 l-3 -40 l-6 26 c-2 7 -6 11 -11 9 c-4 -2 -6 -8 -5 -16 l6 -44 c2 -13 5 -23 12 -30 c7 -7 17 -12 27 -15 c-4 -4 -7 -9 -7 -16 c0 -11 8 -19 19 -19 z"/>' +
-      // Kopf
-      '<circle cx="100" cy="41" r="19" class="bm-base"/>' +
-      // Schultern (Deltoidkappen)
-      reg("Schultern", [
-        "M70 72 c-10 2 -16 9 -19 18 c8 -6 16 -9 24 -10 z",
-        "M130 72 c10 2 16 9 19 18 c-8 -6 -16 -9 -24 -10 z",
+    // Zusammenhängender Körper aus Rundrechtecken + Ellipsen (keine fehleranfälligen
+    // Bezier-Konturen). Erst neutrale Verbinder (Kopf/Hals/Rumpf/Hüfte), dann Regionen.
+    // viewBox 160×330, symmetrisch um x=80. (Visuell verifiziert.)
+    return '<svg class="body-svg" viewBox="0 0 160 330" role="img" aria-label="Körper Vorderansicht">' +
+      '<text x="80" y="12" text-anchor="middle" class="bm-label">Vorne</text>' +
+      '<ellipse cx="80" cy="32" rx="15" ry="16" class="bm-base"/>' +       // Kopf
+      '<rect x="73" y="46" width="14" height="12" rx="5" class="bm-base"/>' + // Hals
+      '<rect x="56" y="56" width="48" height="96" rx="16" class="bm-base"/>' + // Rumpf
+      '<rect x="58" y="150" width="44" height="26" rx="12" class="bm-base"/>' + // Hüfte
+      e("Schultern", ['rect x="56" y="60" width="48" height="16" rx="8"']) +
+      e("Brust", ['rect x="58" y="78" width="20" height="28" rx="8"', 'rect x="82" y="78" width="20" height="28" rx="8"']) +
+      e("Bauch", ['rect x="64" y="110" width="32" height="38" rx="9"']) +
+      e("Arme", [
+        'rect x="42" y="62" width="14" height="42" rx="7"', 'rect x="44" y="106" width="12" height="40" rx="6"',
+        'rect x="104" y="62" width="14" height="42" rx="7"', 'rect x="104" y="106" width="12" height="40" rx="6"',
       ]) +
-      // Brust (zwei Pektoralis)
-      reg("Brust", [
-        "M98 80 l0 34 c-11 0 -20 -3 -26 -9 c-4 -8 -4 -17 -2 -24 c8 -2 19 -2 28 -1 z",
-        "M102 80 l0 34 c11 0 20 -3 26 -9 c4 -8 4 -17 2 -24 c-8 -2 -19 -2 -28 -1 z",
-      ]) +
-      // Bauch (Rectus + schräge)
-      reg("Bauch", [
-        "M84 118 h32 c1 20 -1 38 -4 52 c-3 8 -21 8 -24 0 c-3 -14 -5 -32 -4 -52 z",
-      ]) +
-      // Arme vorne (Bizeps + Unterarm, beide Seiten)
-      reg("Arme", [
-        "M66 94 c-6 10 -9 22 -11 34 c5 2 10 2 14 0 c3 -11 4 -23 4 -34 z",
-        "M57 132 c-3 12 -5 24 -6 35 c5 2 9 1 12 -1 c2 -12 3 -23 3 -34 c-3 -1 -6 -1 -9 0 z",
-        "M134 94 c6 10 9 22 11 34 c-5 2 -10 2 -14 0 c-3 -11 -4 -23 -4 -34 z",
-        "M143 132 c3 12 5 24 6 35 c-5 2 -9 1 -12 -1 c-2 -12 -3 -23 -3 -34 c3 -1 6 -1 9 0 z",
-      ]) +
-      // Beine vorne (Quadrizeps + Schienbein, beide Seiten)
-      reg("Beine", [
-        "M82 182 c2 30 2 56 0 80 c-6 3 -13 3 -17 0 c-2 -28 1 -54 7 -80 c3 -1 7 -1 10 0 z",
-        "M68 268 c-2 24 -1 46 1 66 c4 2 9 2 12 0 c2 -22 2 -44 1 -66 c-5 -1 -10 -1 -14 0 z",
-        "M118 182 c-2 30 -2 56 0 80 c6 3 13 3 17 0 c2 -28 -1 -54 -7 -80 c-3 -1 -7 -1 -10 0 z",
-        "M132 268 c2 24 1 46 -1 66 c-4 2 -9 2 -12 0 c-2 -22 -2 -44 -1 -66 c5 -1 10 -1 14 0 z",
+      e("Beine", [
+        'rect x="60" y="176" width="18" height="70" rx="9"', 'rect x="62" y="246" width="15" height="64" rx="7"',
+        'rect x="82" y="176" width="18" height="70" rx="9"', 'rect x="83" y="246" width="15" height="64" rx="7"',
       ]) +
       '</svg>';
   }
 
   function bodyBackSvg(cls, titleOf) {
-    function reg(muscle, paths) {
-      return paths.map(function (d) {
-        return '<path class="' + cls(muscle) + '" d="' + d + '"><title>' + titleOf(muscle) + '</title></path>';
+    function e(muscle, shapes) {
+      return shapes.map(function (s) {
+        return '<' + s + ' class="' + cls(muscle) + '"><title>' + titleOf(muscle) + '</title></' + s.split(' ')[0] + '>';
       }).join("");
     }
-    return '<svg class="body-svg" viewBox="0 0 200 430" role="img" aria-label="Körper Rückansicht">' +
-      '<text x="100" y="14" text-anchor="middle" class="bm-label">Hinten</text>' +
-      '<path class="bm-base" d="M100 22 c11 0 19 8 19 19 c0 7 -3 12 -7 16 c10 3 20 8 27 15 c7 7 10 17 12 30 l6 44 c1 8 -1 14 -5 16 c-5 2 -9 -2 -11 -9 l-6 -26 l-3 40 c6 30 7 55 6 78 c3 22 6 45 4 74 c-1 10 -2 20 -5 30 c-2 7 -9 7 -11 0 c-3 -12 -5 -26 -6 -40 l-5 -52 l-11 0 l-5 52 c-1 14 -3 28 -6 40 c-2 7 -9 7 -11 0 c-3 -10 -4 -20 -5 -30 c-2 -29 1 -52 4 -74 c-1 -23 0 -48 6 -78 l-3 -40 l-6 26 c-2 7 -6 11 -11 9 c-4 -2 -6 -8 -5 -16 l6 -44 c2 -13 5 -23 12 -30 c7 -7 17 -12 27 -15 c-4 -4 -7 -9 -7 -16 c0 -11 8 -19 19 -19 z"/>' +
-      '<circle cx="100" cy="41" r="19" class="bm-base"/>' +
-      // Schultern + Trapez
-      reg("Schultern", [
-        "M70 72 c-10 2 -16 9 -19 18 c8 -6 16 -9 24 -10 z",
-        "M130 72 c10 2 16 9 19 18 c-8 -6 -16 -9 -24 -10 z",
-        "M88 74 h24 c3 6 5 13 5 20 c-11 4 -23 4 -34 0 c0 -7 2 -14 5 -20 z",
+    return '<svg class="body-svg" viewBox="0 0 160 330" role="img" aria-label="Körper Rückansicht">' +
+      '<text x="80" y="12" text-anchor="middle" class="bm-label">Hinten</text>' +
+      '<ellipse cx="80" cy="32" rx="15" ry="16" class="bm-base"/>' +
+      '<rect x="73" y="46" width="14" height="12" rx="5" class="bm-base"/>' +
+      '<rect x="56" y="56" width="48" height="96" rx="16" class="bm-base"/>' +
+      '<rect x="58" y="150" width="44" height="26" rx="12" class="bm-base"/>' +
+      e("Schultern", ['rect x="56" y="60" width="48" height="16" rx="8"']) +        // Schultern/Nacken
+      e("Rücken", ['rect x="58" y="78" width="44" height="44" rx="10"', 'rect x="64" y="124" width="32" height="24" rx="8"']) + // oberer + unterer Rücken
+      e("Arme", [
+        'rect x="42" y="62" width="14" height="42" rx="7"', 'rect x="44" y="106" width="12" height="40" rx="6"',
+        'rect x="104" y="62" width="14" height="42" rx="7"', 'rect x="104" y="106" width="12" height="40" rx="6"',
       ]) +
-      // Rücken (oberer Lat-Bereich + unterer Rücken)
-      reg("Rücken", [
-        "M82 96 c-7 6 -11 16 -12 28 c-1 10 0 20 3 28 c8 4 11 4 25 4 l0 -60 c-6 0 -12 0 -16 0 z",
-        "M118 96 c7 6 11 16 12 28 c1 10 0 20 -3 28 c-8 4 -11 4 -25 4 l0 -60 c6 0 12 0 16 0 z",
-        "M86 158 h28 c1 14 -1 26 -4 34 c-4 6 -16 6 -20 0 c-3 -8 -5 -20 -4 -34 z",
-      ]) +
-      // Arme hinten (Trizeps + Unterarm, beide Seiten)
-      reg("Arme", [
-        "M66 94 c-6 10 -9 22 -11 34 c5 2 10 2 14 0 c3 -11 4 -23 4 -34 z",
-        "M57 132 c-3 12 -5 24 -6 35 c5 2 9 1 12 -1 c2 -12 3 -23 3 -34 c-3 -1 -6 -1 -9 0 z",
-        "M134 94 c6 10 9 22 11 34 c-5 2 -10 2 -14 0 c-3 -11 -4 -23 -4 -34 z",
-        "M143 132 c3 12 5 24 6 35 c-5 2 -9 1 -12 -1 c-2 -12 -3 -23 -3 -34 c3 -1 6 -1 9 0 z",
-      ]) +
-      // Beine hinten (Gesäß + Hamstrings + Waden, beide Seiten)
-      reg("Beine", [
-        "M84 180 c-7 2 -11 9 -12 18 c8 4 17 4 24 0 c-1 -9 -5 -16 -12 -18 z",
-        "M116 180 c7 2 11 9 12 18 c-8 4 -17 4 -24 0 c1 -9 5 -16 12 -18 z",
-        "M82 202 c2 24 2 44 0 62 c-6 3 -13 3 -17 0 c-2 -20 1 -40 7 -62 c3 -1 7 -1 10 0 z",
-        "M118 202 c-2 24 -2 44 0 62 c6 3 13 3 17 0 c2 -20 -1 -40 -7 -62 c-3 -1 -7 -1 -10 0 z",
-        "M68 270 c-2 22 -1 42 2 60 c4 2 9 2 12 0 c2 -20 1 -40 -1 -60 c-4 -1 -9 -1 -13 0 z",
-        "M132 270 c2 22 1 42 -2 60 c-4 2 -9 2 -12 0 c-2 -20 -1 -40 1 -60 c4 -1 9 -1 13 0 z",
+      e("Beine", [
+        'rect x="60" y="176" width="18" height="70" rx="9"', 'rect x="62" y="246" width="15" height="64" rx="7"',
+        'rect x="82" y="176" width="18" height="70" rx="9"', 'rect x="83" y="246" width="15" height="64" rx="7"',
       ]) +
       '</svg>';
   }

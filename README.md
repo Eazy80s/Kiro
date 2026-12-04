@@ -46,10 +46,14 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   führt **„← Apps"** zurück zum Launcher.
 - **App #2 – Krafttraining:** `apps/strength/` (eigenständige PWA). Krafttraining
   protokollieren: **Übungsbibliothek** (vorbefüllt), **Training** mit Sätzen
-  (Gewicht × Wiederholungen, abhaken), **Satzpausen-Timer** mit Signalton,
-  **Verlauf** und **Statistik** (Gesamtvolumen, persönliche Rekorde, geschätztes
-  1RM nach Epley, Balken-Charts). Einheit **kg/lb** umschaltbar. **Rein lokal**
-  (localStorage); Geräte-Sync ist als spätere Ausbaustufe vorgesehen.
+  (Gewicht × Wiederholungen, abhaken), **Satzpausen-Timer** mit Signalton (eigener
+  Ton beim Pausenstart und -ende), **Verlauf** und **Statistik** (Gesamtvolumen,
+  persönliche Rekorde, geschätztes 1RM nach Epley, Balken-Charts). **Trainings-
+  Vorlagen** (z. B. „Push Day“) mit Ziel-Sätzen/-Wiederholungen/-Gewicht, die beim
+  Start vorausgefüllt werden. Bildschirmfüllender **Fokus-Modus**: zeigt immer genau
+  einen Zustand groß (aktiver Satz bzw. Satzpause), hält per Wake-Lock den Bildschirm
+  wach. Einheit **kg/lb** umschaltbar. **Rein lokal** (localStorage); Geräte-Sync
+  ist als spätere Ausbaustufe vorgesehen.
 - **Geteilt:** `apps/shared/supabase-config.js` — eine Supabase-Konfiguration für
   Launcher und Apps. Die Anmelde-Session liegt origin-weit im Browser, deshalb
   genügt ein Login im Launcher; die Apps synchronisieren dann ihre eigenen Daten.

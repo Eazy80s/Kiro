@@ -1,5 +1,5 @@
 /* Simple offline cache for the Krafttraining PWA. Bump CACHE on each release. */
-const CACHE = "strength-v1";
+const CACHE = "strength-v2";
 
 const ASSETS = [
   "index.html",

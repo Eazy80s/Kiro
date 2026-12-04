@@ -35,6 +35,7 @@
       <h1 class="brand">🏋️ Kraft-<br />training</h1>
       <nav class="tabs" role="tablist" aria-label="Hauptbereiche">
         <button id="tab-workout" class="tab-btn active" data-tab="workout" role="tab" aria-selected="true" aria-controls="workout">Training</button>
+        <button id="tab-templates" class="tab-btn" data-tab="templates" role="tab" aria-selected="false" aria-controls="templates">Vorlagen</button>
         <button id="tab-exercises" class="tab-btn" data-tab="exercises" role="tab" aria-selected="false" aria-controls="exercises">Übungen</button>
         <button id="tab-history" class="tab-btn" data-tab="history" role="tab" aria-selected="false" aria-controls="history">Verlauf</button>
         <button id="tab-stats" class="tab-btn" data-tab="stats" role="tab" aria-selected="false" aria-controls="stats">Statistik</button>
@@ -49,17 +50,26 @@
       <div id="workout-idle" class="workout-idle">
         <h2>Training</h2>
         <p class="muted" id="last-workout-note"></p>
-        <button id="start-workout-btn" class="primary-btn big">Training starten</button>
+        <button id="start-workout-btn" class="primary-btn big">Freies Training starten</button>
+
+        <div class="idle-templates">
+          <h3>Meine Trainings</h3>
+          <p class="muted" id="idle-templates-empty" hidden>Noch keine Vorlagen. Lege unter „Vorlagen“ z. B. „Push Day“ an, um sie hier mit einem Tipp zu starten.</p>
+          <div id="idle-template-list" class="template-tiles"></div>
+        </div>
       </div>
 
-      <!-- Aktives Training -->
+      <!-- Aktives Training (Listen-Ansicht) -->
       <div id="workout-active" class="workout-active" hidden>
         <div class="workout-head">
           <div>
             <h2 id="workout-title">Training läuft</h2>
             <p class="muted"><span id="workout-timer">00:00</span> · <span id="workout-volume">0 kg Volumen</span></p>
           </div>
-          <button id="finish-workout-btn" class="primary-btn">Beenden</button>
+          <div class="workout-head-actions">
+            <button id="focus-toggle-btn" class="secondary-btn" title="Fokus-Modus">🎯 Fokus</button>
+            <button id="finish-workout-btn" class="primary-btn">Beenden</button>
+          </div>
         </div>
 
         <div id="workout-exercises" class="workout-exercises"></div>
@@ -71,7 +81,7 @@
         <button id="cancel-workout-btn" class="ghost-btn danger-ghost">Training verwerfen</button>
       </div>
 
-      <!-- Satzpausen-Timer (schwebend, nur während Pause sichtbar) -->
+      <!-- Satzpausen-Timer (schwebend, nur während Pause im Listen-Modus sichtbar) -->
       <div id="rest-timer" class="rest-timer" hidden>
         <div class="rest-timer-inner">
           <span class="rest-label">Satzpause</span>
@@ -83,6 +93,19 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- VORLAGEN -->
+    <section id="templates" class="tab-panel" role="tabpanel" aria-labelledby="tab-templates" tabindex="0">
+      <h2>Trainings-Vorlagen</h2>
+      <p class="muted">Lege wiederkehrende Trainings an (z. B. „Push Day“) und starte sie mit einem Tipp im Training-Tab. Pro Übung Ziel-Sätze, Ziel-Wiederholungen und Ziel-Gewicht (optional) — diese werden beim Start vorausgefüllt.</p>
+
+      <form id="template-form" class="inline-form">
+        <input type="text" id="template-name" placeholder="Name (z. B. Push Day)" required maxlength="80" />
+        <button type="submit" class="primary-btn">Vorlage anlegen</button>
+      </form>
+
+      <div id="templates-list" class="templates-list"></div>
     </section>
 
     <!-- ÜBUNGEN -->
@@ -159,7 +182,7 @@
             </select>
           </label>
           <label>Standard-Satzpause (Sek.) <input type="number" id="default-rest" min="0" max="900" step="5" /></label>
-          <label class="check-label"><input type="checkbox" id="sound-on" /> Ton am Pausenende</label>
+          <label class="check-label"><input type="checkbox" id="sound-on" /> Töne (Satzpause-Start &amp; -Ende)</label>
           <button type="submit" class="primary-btn">Speichern</button>
         </form>
         <p id="training-settings-status" class="muted"></p>
@@ -185,6 +208,59 @@
       </details>
     </section>
     </main>
+  </div>
+
+  <!-- FOKUS-MODUS (#4): bildschirmfüllend, zeigt immer genau EINEN Zustand groß -->
+  <div id="focus-overlay" class="focus-overlay" hidden aria-live="polite">
+    <div class="focus-top">
+      <button id="focus-exit-btn" class="focus-exit" title="Fokus-Modus verlassen" aria-label="Fokus-Modus verlassen">✕ Liste</button>
+      <span id="focus-progress" class="focus-progress"></span>
+    </div>
+
+    <!-- Zustand A: aktiver Satz -->
+    <div id="focus-set" class="focus-stage">
+      <div class="focus-exercise" id="focus-exercise-name">Übung</div>
+      <div class="focus-setline" id="focus-setline">Satz 1 / 3</div>
+      <div class="focus-target" id="focus-target" hidden></div>
+      <div class="focus-values">
+        <div class="focus-val">
+          <input type="number" id="focus-weight" inputmode="decimal" min="0" step="0.5" aria-label="Gewicht" />
+          <span class="focus-unit" id="focus-weight-unit">kg</span>
+        </div>
+        <span class="focus-x">×</span>
+        <div class="focus-val">
+          <input type="number" id="focus-reps" inputmode="numeric" min="0" step="1" aria-label="Wiederholungen" />
+          <span class="focus-unit">Wdh.</span>
+        </div>
+      </div>
+      <button id="focus-done-btn" class="focus-big-btn">Satz erledigt ✓</button>
+      <button id="focus-skip-set-btn" class="focus-link">Satz überspringen</button>
+    </div>
+
+    <!-- Zustand B: Satzpause -->
+    <div id="focus-rest" class="focus-stage" hidden>
+      <div class="focus-rest-label">Satzpause</div>
+      <div class="focus-countdown" id="focus-countdown">01:30</div>
+      <div class="focus-rest-next" id="focus-rest-next"></div>
+      <div class="focus-rest-actions">
+        <button id="focus-rest-minus" class="focus-adj">−15 s</button>
+        <button id="focus-rest-plus" class="focus-adj">+15 s</button>
+      </div>
+      <button id="focus-rest-skip" class="focus-big-btn">Weiter →</button>
+    </div>
+
+    <!-- Zustand C: fertig -->
+    <div id="focus-finish" class="focus-stage" hidden>
+      <div class="focus-exercise">🎉 Alle Sätze erledigt</div>
+      <div class="focus-setline" id="focus-finish-sub"></div>
+      <button id="focus-finish-btn" class="focus-big-btn">Training beenden</button>
+      <button id="focus-add-more" class="focus-link">Zurück zur Liste (mehr hinzufügen)</button>
+    </div>
+
+    <div class="focus-foot">
+      <span id="focus-workout-timer" class="focus-foot-timer">00:00</span>
+      <span id="focus-workout-volume" class="focus-foot-volume"></span>
+    </div>
   </div>
 
   <div id="snackbar" class="snackbar" role="status" aria-live="polite"></div>

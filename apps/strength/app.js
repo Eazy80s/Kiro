@@ -45,12 +45,14 @@
 
   function defaultState() {
     return {
-      version: 1,
+      version: 2,
       exercises: [],   // { id, name, muscle, note }
+      // Trainings-Vorlagen (#3): { id, name, items:[{exerciseId, sets, targetReps, targetWeight(kg)}] }
+      templates: [],
       workouts: [],    // abgeschlossen: { id, date, startedAt, endedAt, entries:[{exerciseId, sets:[{weight,reps,done}]}] }
       active: null,    // laufendes Training (gleiche Struktur wie ein workout) oder null
       settings: { unit: "kg", defaultRest: 90, sound: true },
-      ui: { lastStatsExerciseId: "" },
+      ui: { lastStatsExerciseId: "", focusMode: false },
     };
   }
 
@@ -97,10 +99,34 @@
       s.settings.defaultRest = clampInt(raw.settings.defaultRest, 0, 900, 90);
       s.settings.sound = raw.settings.sound !== false;
     }
-    if (raw.ui && typeof raw.ui === "object" && typeof raw.ui.lastStatsExerciseId === "string") {
-      s.ui.lastStatsExerciseId = raw.ui.lastStatsExerciseId;
+    if (Array.isArray(raw.templates)) {
+      s.templates = raw.templates.map(function (t) { return normalizeTemplate(t, exIds); }).filter(Boolean);
+    }
+    if (raw.ui && typeof raw.ui === "object") {
+      if (typeof raw.ui.lastStatsExerciseId === "string") s.ui.lastStatsExerciseId = raw.ui.lastStatsExerciseId;
+      s.ui.focusMode = raw.ui.focusMode === true;
     }
     return s;
+  }
+
+  // Normalisiert eine Vorlage; Items mit unbekannter Übung werden verworfen.
+  function normalizeTemplate(t, exIds) {
+    if (!t || typeof t !== "object") return null;
+    var items = (Array.isArray(t.items) ? t.items : [])
+      .filter(function (it) { return it && typeof it === "object" && exIds[it.exerciseId]; })
+      .map(function (it) {
+        return {
+          exerciseId: it.exerciseId,
+          sets: clampInt(it.sets, 1, 50, 3),
+          targetReps: clampInt(it.targetReps, 0, 10000, 0), // 0 = kein Ziel
+          targetWeight: toNum(it.targetWeight, 0),           // kg; 0 = kein Ziel
+        };
+      });
+    return {
+      id: typeof t.id === "string" && t.id ? t.id : uid(),
+      name: typeof t.name === "string" ? t.name.slice(0, 120) : "Vorlage",
+      items: items,
+    };
   }
 
   function normalizeWorkout(w, exIds, isActive) {
@@ -128,6 +154,7 @@
       endedAt: typeof w.endedAt === "number" ? w.endedAt : (isActive ? 0 : Date.now()),
       entries: normEntries,
     };
+    if (typeof w.templateName === "string") out.templateName = w.templateName.slice(0, 120);
     if (!isActive && !normEntries.length) return null; // leere abgeschlossene Workouts verwerfen
     return out;
   }
@@ -293,6 +320,7 @@
       p.classList.toggle("active", p.id === name);
     });
     if (name === "workout") renderWorkout();
+    if (name === "templates") renderTemplates();
     if (name === "exercises") renderExercises();
     if (name === "history") renderHistory();
     if (name === "stats") renderStats();
@@ -345,26 +373,56 @@
     });
   }
 
-  // Kurzer Signalton via Web Audio (kein Asset). Fehler stillschweigend ignorieren.
+  // ---- Ton via Web Audio (kein Asset) ----
+  // Browser (v. a. iOS Safari, Autoplay-Policy) erlauben Audio nur, wenn der
+  // AudioContext durch eine Nutzergeste entsperrt wurde. Deshalb legen wir ihn
+  // bei der ersten Interaktion an (unlockAudio) statt erst beim Abspielen —
+  // sonst bleibt er „suspended" und es kommt kein Ton (Bug #1).
   var audioCtx = null;
-  function beep() {
+  function ensureAudioCtx() {
+    if (!audioCtx) {
+      try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+      catch (e) { audioCtx = null; }
+    }
+    return audioCtx;
+  }
+  function unlockAudio() {
+    var ctx = ensureAudioCtx();
+    if (ctx && ctx.state === "suspended") { try { ctx.resume(); } catch (e) {} }
+  }
+
+  // Spielt eine Folge kurzer Töne. steps: [{ freq, start, dur }] (Sekunden relativ).
+  function playTones(steps) {
     if (!state.settings.sound) return;
+    var ctx = ensureAudioCtx();
+    if (!ctx) return;
     try {
-      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === "suspended") audioCtx.resume();
-      var t0 = audioCtx.currentTime;
-      [0, 0.18].forEach(function (offset) {
-        var osc = audioCtx.createOscillator();
-        var gain = audioCtx.createGain();
-        osc.type = "sine"; osc.frequency.value = 880;
-        gain.gain.setValueAtTime(0.0001, t0 + offset);
-        gain.gain.exponentialRampToValueAtTime(0.25, t0 + offset + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + offset + 0.16);
-        osc.connect(gain); gain.connect(audioCtx.destination);
-        osc.start(t0 + offset); osc.stop(t0 + offset + 0.17);
+      if (ctx.state === "suspended") ctx.resume();
+      var t0 = ctx.currentTime;
+      steps.forEach(function (s) {
+        var osc = ctx.createOscillator();
+        var gain = ctx.createGain();
+        osc.type = "sine"; osc.frequency.value = s.freq;
+        gain.gain.setValueAtTime(0.0001, t0 + s.start);
+        gain.gain.exponentialRampToValueAtTime(0.25, t0 + s.start + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + s.start + s.dur);
+        osc.connect(gain); gain.connect(ctx.destination);
+        osc.start(t0 + s.start); osc.stop(t0 + s.start + s.dur + 0.01);
       });
     } catch (e) {}
-    try { if (navigator.vibrate) navigator.vibrate([120, 60, 120]); } catch (e) {}
+  }
+
+  function vibrate(pattern) { try { if (navigator.vibrate) navigator.vibrate(pattern); } catch (e) {} }
+
+  // Ton beim Start der Satzpause (#2): ein kurzer, tiefer Einzel-Blipp.
+  function soundRestStart() {
+    playTones([{ freq: 440, start: 0, dur: 0.14 }]);
+    vibrate(60);
+  }
+  // Ton am Pausenende (#1): höherer Doppel-Ton — klar unterscheidbar.
+  function soundRestEnd() {
+    playTones([{ freq: 880, start: 0, dur: 0.16 }, { freq: 880, start: 0.18, dur: 0.16 }]);
+    vibrate([120, 60, 120]);
   }
 
   function exerciseById(id) { return state.exercises.find(function (e) { return e.id === id; }) || null; }
@@ -383,12 +441,18 @@
     els.workoutActive.hidden = !active;
     if (!active) {
       renderLastWorkoutNote();
+      renderIdleTemplates();
       stopWorkoutTick();
+      els.focusOverlay.hidden = true;
+      document.body.style.overflow = "";
       return;
     }
+    els.workoutTitle.textContent = active.templateName ? active.templateName : "Training läuft";
     fillExerciseSelect(els.addExerciseSelect);
     renderActiveExercises();
     startWorkoutTick();
+    // Falls Fokus-Modus aktiv war (z. B. nach Reload), wieder betreten.
+    if (state.ui.focusMode) enterFocusMode();
   }
 
   function renderLastWorkoutNote() {
@@ -406,6 +470,29 @@
     renderWorkout();
   }
 
+  // Training aus einer Vorlage starten (#3): Übungen + Sätze mit Zielwerten
+  // vorausgefüllt (Ziel-Gewicht/Wdh. als Startwert; 0 = leer lassen).
+  function startWorkoutFromTemplate(templateId) {
+    var tpl = state.templates.find(function (t) { return t.id === templateId; });
+    if (!tpl) return;
+    var entries = tpl.items
+      .filter(function (it) { return exerciseById(it.exerciseId); })
+      .map(function (it) {
+        var sets = [];
+        var n = clampInt(it.sets, 1, 50, 3);
+        for (var i = 0; i < n; i++) {
+          sets.push({ weight: toNum(it.targetWeight, 0), reps: clampInt(it.targetReps, 0, 10000, 0), done: false });
+        }
+        return { exerciseId: it.exerciseId, sets: sets };
+      });
+    state.active = {
+      id: uid(), date: todayIso(), startedAt: Date.now(), endedAt: 0,
+      entries: entries, templateName: tpl.name,
+    };
+    saveState();
+    renderWorkout();
+  }
+
   function startWorkoutTick() {
     stopWorkoutTick();
     updateWorkoutHeader();
@@ -418,6 +505,7 @@
     var sec = (Date.now() - state.active.startedAt) / 1000;
     els.workoutTimer.textContent = formatClock(sec);
     els.workoutVolume.textContent = kgToDisplay(workoutVolume(state.active)) + " " + unitLabel() + " Volumen";
+    if (!els.focusOverlay.hidden) updateFocusFoot();
   }
 
   function renderActiveExercises() {
@@ -542,17 +630,30 @@
     }).filter(function (en) { return en.sets.length; });
     state.workouts.push(w);
     state.active = null;
+    state.ui.focusMode = false;
     stopRest();
+    teardownFocus();
     saveState();
     renderWorkout();
     snackbar("Training gespeichert · " + kgToDisplay(workoutVolume(w)) + " " + unitLabel() + " Volumen.");
     switchTab("history");
   }
 
+  // Fokus-Overlay hart schließen (ohne renderWorkout, um Rekursion zu vermeiden).
+  function teardownFocus() {
+    els.focusOverlay.hidden = true;
+    els.focusOverlay.classList.remove("rest-ending");
+    document.body.style.overflow = "";
+    releaseWakeLock();
+    if (restTickTimer) { clearInterval(restTickTimer); restTickTimer = null; }
+  }
+
   function discardWorkout(silent) {
     function doIt() {
       state.active = null;
+      state.ui.focusMode = false;
       stopRest();
+      teardownFocus();
       saveState();
       renderWorkout();
       if (!silent) snackbar("Training verworfen.");
@@ -570,6 +671,7 @@
     restEndsAt = Date.now() + seconds * 1000;
     restBeeped = false;
     els.restTimer.hidden = false;
+    soundRestStart(); // #2: kurzer Ton beim Wechsel Satz -> Satzpause
     tickRest();
     if (restTickTimer) clearInterval(restTickTimer);
     restTickTimer = setInterval(tickRest, 250);
@@ -580,7 +682,7 @@
     els.restTimer.classList.toggle("ending", rem <= 5 && rem > 0);
     if (rem <= 0 && !restBeeped) {
       restBeeped = true;
-      beep();
+      soundRestEnd();
       els.restRemaining.textContent = "00:00";
       // Kurz stehen lassen, dann ausblenden.
       setTimeout(function () { if (restRemaining(restEndsAt) <= 0) stopRest(); }, 1500);
@@ -731,6 +833,374 @@
         renderExercises();
       });
     });
+  }
+
+  /* ================= 6b. Vorlagen (#3) ================= */
+
+  function renderTemplates() {
+    var list = els.templatesList;
+    list.innerHTML = "";
+    if (!state.templates.length) {
+      list.innerHTML = '<p class="muted">Noch keine Vorlagen. Lege oben eine an (z. B. „Push Day“).</p>';
+      return;
+    }
+    state.templates.forEach(function (tpl) {
+      var card = document.createElement("div");
+      card.className = "tpl-card";
+      var itemsHtml = tpl.items.length ? tpl.items.map(function (it, i) {
+        return '<div class="tpl-item">' +
+          '<div class="tpl-item-info"><div class="tpl-item-name">' + escapeHtml(exerciseName(it.exerciseId)) + '</div>' +
+          '<div class="tpl-item-target">' + templateItemLabel(it) + '</div></div>' +
+          '<div class="tpl-item-actions">' +
+            '<button class="icon-btn" data-act="edit-item" data-i="' + i + '" title="Ziele bearbeiten">✎</button>' +
+            '<button class="icon-btn" data-act="del-item" data-i="' + i + '" title="Übung entfernen">✕</button>' +
+          '</div></div>';
+      }).join("") : '<p class="tpl-empty">Noch keine Übung in dieser Vorlage.</p>';
+
+      card.innerHTML =
+        '<div class="tpl-card-head">' +
+          '<div class="tpl-card-name">' + escapeHtml(tpl.name) + '</div>' +
+          '<div class="tpl-card-actions">' +
+            '<button class="icon-btn" data-act="rename" title="Umbenennen">✎</button>' +
+            '<button class="icon-btn" data-act="delete" title="Vorlage löschen">🗑</button>' +
+          '</div>' +
+        '</div>' +
+        '<div class="tpl-items">' + itemsHtml + '</div>' +
+        '<div class="tpl-add-row">' +
+          '<select class="tpl-add-select" aria-label="Übung zur Vorlage hinzufügen"></select>' +
+          '<button class="secondary-btn tpl-add-btn">+ Übung</button>' +
+        '</div>';
+
+      var sel = card.querySelector(".tpl-add-select");
+      fillExerciseSelect(sel);
+      card.querySelector(".tpl-add-btn").addEventListener("click", function () {
+        if (!sel.value) return;
+        tpl.items.push({ exerciseId: sel.value, sets: 3, targetReps: 0, targetWeight: 0 });
+        saveState(); renderTemplates(); renderWorkout();
+      });
+      card.querySelector('[data-act="rename"]').addEventListener("click", function () { renameTemplate(tpl); });
+      card.querySelector('[data-act="delete"]').addEventListener("click", function () { deleteTemplate(tpl); });
+      card.querySelectorAll('[data-act="edit-item"]').forEach(function (b) {
+        b.addEventListener("click", function () { editTemplateItem(tpl, Number(b.getAttribute("data-i"))); });
+      });
+      card.querySelectorAll('[data-act="del-item"]').forEach(function (b) {
+        b.addEventListener("click", function () {
+          tpl.items.splice(Number(b.getAttribute("data-i")), 1);
+          saveState(); renderTemplates(); renderWorkout();
+        });
+      });
+      list.appendChild(card);
+    });
+  }
+
+  function templateItemLabel(it) {
+    var parts = [clampInt(it.sets, 1, 50, 3) + " Sätze"];
+    if (it.targetReps > 0) parts.push("Ziel " + it.targetReps + " Wdh.");
+    if (it.targetWeight > 0) parts.push(kgToDisplay(it.targetWeight) + " " + unitLabel());
+    return parts.join(" · ");
+  }
+
+  function addTemplate(name) {
+    name = name.trim();
+    if (!name) return;
+    state.templates.push({ id: uid(), name: name.slice(0, 120), items: [] });
+    saveState();
+    renderTemplates();
+    renderWorkout();
+  }
+
+  function renameTemplate(tpl) {
+    modalConfirm({ title: "Vorlage umbenennen", prompt: true, value: tpl.name, okText: "Speichern" }).then(function (val) {
+      if (val == null) return;
+      val = val.trim(); if (!val) return;
+      tpl.name = val.slice(0, 120);
+      saveState(); renderTemplates(); renderWorkout();
+    });
+  }
+
+  function deleteTemplate(tpl) {
+    modalConfirm({ title: "Vorlage löschen?", message: "„" + tpl.name + "“ wird gelöscht. Gespeicherte Trainings bleiben erhalten.", okText: "Löschen", danger: true }).then(function (ok) {
+      if (!ok) return;
+      var idx = state.templates.indexOf(tpl);
+      state.templates = state.templates.filter(function (t) { return t.id !== tpl.id; });
+      saveState(); renderTemplates(); renderWorkout();
+      snackbar("Vorlage gelöscht.", function () {
+        if (idx < 0) idx = state.templates.length;
+        state.templates.splice(idx, 0, tpl);
+        saveState(); renderTemplates(); renderWorkout();
+      });
+    });
+  }
+
+  // Ziel-Editor (Sätze / Ziel-Wdh. / Ziel-Gewicht) per Modal mit drei Feldern.
+  function editTemplateItem(tpl, i) {
+    var it = tpl.items[i];
+    if (!it) return;
+    var ov = els.modalOverlay;
+    $("modal-title").textContent = "Ziele: " + exerciseName(it.exerciseId);
+    $("modal-message").textContent = "Ziel-Gewicht und Ziel-Wdh. sind optional (0 = kein Ziel) und werden beim Training vorausgefüllt.";
+    $("modal-input").hidden = true;
+    var actions = $("modal-actions");
+    actions.innerHTML = "";
+
+    var fields = document.createElement("div");
+    fields.className = "target-fields";
+    fields.innerHTML =
+      '<label>Sätze<input type="number" id="ti-sets" min="1" max="50" step="1" value="' + clampInt(it.sets, 1, 50, 3) + '"></label>' +
+      '<label>Ziel-Wdh.<input type="number" id="ti-reps" min="0" max="10000" step="1" value="' + (it.targetReps || 0) + '"></label>' +
+      '<label>Ziel-Gewicht (' + unitLabel() + ')<input type="number" id="ti-weight" min="0" step="0.5" value="' + (it.targetWeight ? kgToDisplay(it.targetWeight) : 0) + '"></label>';
+    $("modal-message").insertAdjacentElement("afterend", fields);
+
+    function cleanup() { if (fields.parentNode) fields.parentNode.removeChild(fields); ov.hidden = true; }
+    var cancel = document.createElement("button");
+    cancel.className = "secondary-btn"; cancel.textContent = "Abbrechen";
+    cancel.addEventListener("click", cleanup);
+    var ok = document.createElement("button");
+    ok.className = "primary-btn"; ok.textContent = "Speichern";
+    ok.addEventListener("click", function () {
+      it.sets = clampInt($("ti-sets").value, 1, 50, 3);
+      it.targetReps = clampInt($("ti-reps").value, 0, 10000, 0);
+      it.targetWeight = displayToKg($("ti-weight").value);
+      cleanup();
+      saveState(); renderTemplates(); renderWorkout();
+    });
+    actions.appendChild(cancel); actions.appendChild(ok);
+    ov.hidden = false;
+    $("ti-sets").focus();
+  }
+
+  // Trainings-Kacheln auf dem Idle-Screen.
+  function renderIdleTemplates() {
+    var wrap = els.idleTemplateList;
+    wrap.innerHTML = "";
+    var has = state.templates.length > 0;
+    els.idleTemplatesEmpty.hidden = has;
+    if (!has) return;
+    state.templates.forEach(function (tpl) {
+      var btn = document.createElement("button");
+      btn.className = "tpl-tile";
+      var exCount = tpl.items.length;
+      btn.innerHTML =
+        '<span class="tpl-name">' + escapeHtml(tpl.name) + '</span>' +
+        '<span class="tpl-meta">' + exCount + (exCount === 1 ? " Übung" : " Übungen") + '</span>' +
+        '<span class="tpl-start">▶ Starten</span>';
+      btn.addEventListener("click", function () {
+        if (!exCount) { snackbar("Diese Vorlage hat noch keine Übung."); return; }
+        startWorkoutFromTemplate(tpl.id);
+      });
+      wrap.appendChild(btn);
+    });
+  }
+
+  /* ================= 4b. Fokus-Modus (#4) =================
+     Geführter Vollbild-Ablauf über die aktiven Sätze in fester Reihenfolge.
+     Zustände: "set" (aktiver Satz) -> "rest" (Pause) -> nächster Satz -> ...
+     -> "finish". Nutzt dieselben Daten/Timer wie der Listen-Modus. */
+
+  var focusWakeLock = null;
+
+  function flatSetList() {
+    // Lineare Liste aller Sätze des aktiven Trainings: [{entryIdx, setIdx}]
+    var out = [];
+    if (!state.active) return out;
+    state.active.entries.forEach(function (en, ei) {
+      en.sets.forEach(function (st, si) { out.push({ entryIdx: ei, setIdx: si }); });
+    });
+    return out;
+  }
+
+  function firstUndoneIndex() {
+    var list = flatSetList();
+    for (var i = 0; i < list.length; i++) {
+      var s = state.active.entries[list[i].entryIdx].sets[list[i].setIdx];
+      if (!s.done) return i;
+    }
+    return list.length; // alle erledigt
+  }
+
+  function enterFocusMode() {
+    if (!state.active) return;
+    state.ui.focusMode = true;
+    saveState();
+    els.focusOverlay.hidden = false;
+    document.body.style.overflow = "hidden";
+    requestWakeLock();
+    showFocusSet(firstUndoneIndex());
+    updateFocusFoot();
+  }
+
+  function exitFocusMode() {
+    state.ui.focusMode = false;
+    saveState();
+    els.focusOverlay.hidden = true;
+    els.focusOverlay.classList.remove("rest-ending");
+    document.body.style.overflow = "";
+    releaseWakeLock();
+    // Pausen-Timer im Hintergrund weiterlaufen lassen? Nein — im Listen-Modus
+    // zeigt der schwebende Timer weiter; wir blenden nur die Fokus-Pause aus.
+    renderWorkout();
+  }
+
+  function setFocusStage(which) {
+    els.focusSet.hidden = which !== "set";
+    els.focusRest.hidden = which !== "rest";
+    els.focusFinish.hidden = which !== "finish";
+  }
+
+  var focusIndex = 0;
+  function showFocusSet(index) {
+    var list = flatSetList();
+    if (!list.length || index >= list.length) { showFocusFinish(); return; }
+    focusIndex = index;
+    var ref = list[index];
+    var entry = state.active.entries[ref.entryIdx];
+    var set = entry.sets[ref.setIdx];
+    var ex = exerciseById(entry.exerciseId);
+
+    setFocusStage("set");
+    els.focusExerciseName.textContent = ex ? ex.name : "(gelöscht)";
+    // Satz x von y INNERHALB der Übung
+    var withinTotal = entry.sets.length;
+    els.focusSetline.textContent = "Satz " + (ref.setIdx + 1) + " / " + withinTotal +
+      "  ·  Übung " + (ref.entryIdx + 1) + " / " + state.active.entries.length;
+
+    // Zielanzeige, falls Werte vorbelegt sind.
+    if (set.weight > 0 || set.reps > 0) {
+      els.focusTarget.hidden = false;
+      els.focusTarget.textContent = "Ziel: " + (set.weight > 0 ? kgToDisplay(set.weight) + " " + unitLabel() : "– ") +
+        " × " + (set.reps > 0 ? set.reps : "–");
+    } else {
+      els.focusTarget.hidden = true;
+    }
+
+    els.focusWeightUnit.textContent = unitLabel();
+    els.focusWeight.value = set.weight > 0 ? kgToDisplay(set.weight) : "";
+    els.focusReps.value = set.reps > 0 ? set.reps : "";
+    els.focusProgress.textContent = countDone() + " / " + list.length + " Sätze";
+    updateFocusFoot();
+  }
+
+  function countDone() {
+    var n = 0;
+    if (!state.active) return 0;
+    state.active.entries.forEach(function (en) { en.sets.forEach(function (s) { if (s.done) n++; }); });
+    return n;
+  }
+
+  function focusDoneSet() {
+    var list = flatSetList();
+    var ref = list[focusIndex];
+    if (!ref) return;
+    var set = state.active.entries[ref.entryIdx].sets[ref.setIdx];
+    // Werte aus den großen Feldern übernehmen.
+    set.weight = displayToKg(els.focusWeight.value);
+    set.reps = clampInt(els.focusReps.value, 0, 10000, 0);
+    set.done = true;
+    saveState();
+
+    var next = firstUndoneIndex();
+    var allDone = next >= flatSetList().length;
+    if (allDone) {
+      // Letzter Satz: keine Pause mehr, direkt Abschluss.
+      showFocusFinish();
+      return;
+    }
+    // Satzpause starten und Pause-Screen zeigen.
+    startFocusRest(next);
+  }
+
+  function focusSkipSet() {
+    // Satz überspringen (nicht als erledigt markieren): zum nächsten noch
+    // nicht erledigten Satz springen; wenn keiner, Abschluss.
+    var list = flatSetList();
+    var start = focusIndex + 1;
+    for (var i = start; i < list.length; i++) {
+      var s = state.active.entries[list[i].entryIdx].sets[list[i].setIdx];
+      if (!s.done) { showFocusSet(i); return; }
+    }
+    // kein weiterer offener Satz vorwärts → ersten offenen suchen
+    var fi = firstUndoneIndex();
+    if (fi < list.length) showFocusSet(fi); else showFocusFinish();
+  }
+
+  function startFocusRest(nextIndex) {
+    setFocusStage("rest");
+    focusPendingNextIndex = nextIndex;
+    var secs = state.settings.defaultRest > 0 ? state.settings.defaultRest : 60;
+    restEndsAt = Date.now() + secs * 1000;
+    restBeeped = false;
+    soundRestStart();
+
+    // Vorschau auf den nächsten Satz.
+    var list = flatSetList();
+    var ref = list[nextIndex];
+    if (ref) {
+      var en = state.active.entries[ref.entryIdx];
+      var ex = exerciseById(en.exerciseId);
+      els.focusRestNext.textContent = "Als Nächstes: " + (ex ? ex.name : "(gelöscht)") +
+        " · Satz " + (ref.setIdx + 1) + " / " + en.sets.length;
+    } else {
+      els.focusRestNext.textContent = "";
+    }
+
+    tickFocusRest();
+    if (restTickTimer) clearInterval(restTickTimer);
+    restTickTimer = setInterval(tickFocusRest, 250);
+  }
+
+  var focusPendingNextIndex = 0;
+  function tickFocusRest() {
+    var rem = restRemaining(restEndsAt);
+    els.focusCountdown.textContent = formatClock(rem);
+    els.focusOverlay.classList.toggle("rest-ending", rem <= 5 && rem > 0);
+    if (rem <= 0 && !restBeeped) {
+      restBeeped = true;
+      soundRestEnd();
+      els.focusCountdown.textContent = "00:00";
+    }
+  }
+
+  function endFocusRest() {
+    if (restTickTimer) { clearInterval(restTickTimer); restTickTimer = null; }
+    els.focusOverlay.classList.remove("rest-ending");
+    showFocusSet(focusPendingNextIndex);
+  }
+
+  function adjustFocusRest(delta) {
+    restEndsAt += delta * 1000;
+    restBeeped = false;
+    tickFocusRest();
+  }
+
+  function showFocusFinish() {
+    if (restTickTimer) { clearInterval(restTickTimer); restTickTimer = null; }
+    setFocusStage("finish");
+    els.focusOverlay.classList.remove("rest-ending");
+    var done = countDone();
+    els.focusFinishSub.textContent = done + (done === 1 ? " Satz" : " Sätze") + " · " +
+      kgToDisplay(workoutVolume(state.active)) + " " + unitLabel() + " Volumen";
+    updateFocusFoot();
+  }
+
+  function updateFocusFoot() {
+    if (!state.active) return;
+    els.focusWorkoutTimer.textContent = formatClock((Date.now() - state.active.startedAt) / 1000);
+    els.focusWorkoutVolume.textContent = kgToDisplay(workoutVolume(state.active)) + " " + unitLabel();
+  }
+
+  // Wake Lock: Bildschirm während des Trainings wach halten (wo unterstützt).
+  function requestWakeLock() {
+    try {
+      if (navigator.wakeLock && navigator.wakeLock.request) {
+        navigator.wakeLock.request("screen").then(function (lock) {
+          focusWakeLock = lock;
+          lock.addEventListener("release", function () { focusWakeLock = null; });
+        }).catch(function () {});
+      }
+    } catch (e) {}
+  }
+  function releaseWakeLock() {
+    try { if (focusWakeLock) { focusWakeLock.release(); focusWakeLock = null; } } catch (e) {}
   }
 
   /* ================= 7. Verlauf ================= */
@@ -890,6 +1360,7 @@
     els.trainingSettingsStatus.textContent = "Gespeichert.";
     // Einheit beeinflusst Anzeige überall.
     renderWorkout();
+    renderTemplates();
   }
 
   function exportJson() {
@@ -941,6 +1412,7 @@
   function refreshAll() {
     fillSettings();
     renderWorkout();
+    renderTemplates();
     renderExercises();
     renderHistory();
     renderStats();
@@ -953,9 +1425,21 @@
       "snackbar", "modalOverlay:modal-overlay",
       "workoutIdle:workout-idle", "workoutActive:workout-active", "lastWorkoutNote:last-workout-note",
       "startWorkoutBtn:start-workout-btn", "finishWorkoutBtn:finish-workout-btn", "cancelWorkoutBtn:cancel-workout-btn",
+      "focusToggleBtn:focus-toggle-btn",
       "workoutTitle:workout-title", "workoutTimer:workout-timer", "workoutVolume:workout-volume",
       "workoutExercises:workout-exercises", "addExerciseSelect:add-exercise-select", "addExerciseBtn:add-exercise-btn",
       "restTimer:rest-timer", "restRemaining:rest-remaining", "restMinus:rest-minus", "restPlus:rest-plus", "restSkip:rest-skip",
+      "idleTemplateList:idle-template-list", "idleTemplatesEmpty:idle-templates-empty",
+      "templateForm:template-form", "templateName:template-name", "templatesList:templates-list",
+      "focusOverlay:focus-overlay", "focusExitBtn:focus-exit-btn", "focusProgress:focus-progress",
+      "focusSet:focus-set", "focusRest:focus-rest", "focusFinish:focus-finish",
+      "focusExerciseName:focus-exercise-name", "focusSetline:focus-setline", "focusTarget:focus-target",
+      "focusWeight:focus-weight", "focusWeightUnit:focus-weight-unit", "focusReps:focus-reps",
+      "focusDoneBtn:focus-done-btn", "focusSkipSetBtn:focus-skip-set-btn",
+      "focusCountdown:focus-countdown", "focusRestNext:focus-rest-next",
+      "focusRestMinus:focus-rest-minus", "focusRestPlus:focus-rest-plus", "focusRestSkip:focus-rest-skip",
+      "focusFinishSub:focus-finish-sub", "focusFinishBtn:focus-finish-btn", "focusAddMore:focus-add-more",
+      "focusWorkoutTimer:focus-workout-timer", "focusWorkoutVolume:focus-workout-volume",
       "exerciseForm:exercise-form", "exerciseName:exercise-name", "exerciseMuscle:exercise-muscle",
       "exerciseNote:exercise-note", "exerciseSubmitBtn:exercise-submit-btn", "exerciseCancelBtn:exercise-cancel-btn",
       "exerciseSearch:exercise-search", "exercisesList:exercises-list",
@@ -990,6 +1474,27 @@
     els.restMinus.addEventListener("click", function () { adjustRest(-15); });
     els.restPlus.addEventListener("click", function () { adjustRest(15); });
     els.restSkip.addEventListener("click", stopRest);
+    els.focusToggleBtn.addEventListener("click", function () {
+      stopRest(); // schwebenden Listen-Timer ausblenden
+      enterFocusMode();
+    });
+
+    // Vorlagen (#3)
+    els.templateForm.addEventListener("submit", function (e) {
+      e.preventDefault();
+      addTemplate(els.templateName.value);
+      els.templateForm.reset();
+    });
+
+    // Fokus-Modus (#4)
+    els.focusExitBtn.addEventListener("click", exitFocusMode);
+    els.focusDoneBtn.addEventListener("click", focusDoneSet);
+    els.focusSkipSetBtn.addEventListener("click", focusSkipSet);
+    els.focusRestMinus.addEventListener("click", function () { adjustFocusRest(-15); });
+    els.focusRestPlus.addEventListener("click", function () { adjustFocusRest(15); });
+    els.focusRestSkip.addEventListener("click", endFocusRest);
+    els.focusFinishBtn.addEventListener("click", finishWorkout);
+    els.focusAddMore.addEventListener("click", exitFocusMode);
 
     // Übungen
     els.exerciseForm.addEventListener("submit", saveExerciseForm);
@@ -1008,11 +1513,27 @@
     });
     els.resetBtn.addEventListener("click", resetAll);
 
+    // Audio bei der ERSTEN Nutzergeste entsperren (Autoplay-Policy, Bug #1).
+    // Einmalig — danach kann der Ton am Pausenende zuverlässig spielen.
+    var unlocked = false;
+    function doUnlock() {
+      if (unlocked) return;
+      unlocked = true;
+      unlockAudio();
+      document.removeEventListener("pointerdown", doUnlock, true);
+      document.removeEventListener("keydown", doUnlock, true);
+    }
+    document.addEventListener("pointerdown", doUnlock, true);
+    document.addEventListener("keydown", doUnlock, true);
+
     // Beim Verlassen/Verstecken Timer ticken lassen bzw. beim Zurückkehren neu zeichnen.
     document.addEventListener("visibilitychange", function () {
       if (!document.hidden) {
         if (state.active) { updateWorkoutHeader(); }
         if (!els.restTimer.hidden) tickRest();
+        if (!els.focusOverlay.hidden && !els.focusRest.hidden) tickFocusRest();
+        // Wake Lock geht beim Tab-Wechsel verloren — im Fokus-Modus neu anfordern.
+        if (!els.focusOverlay.hidden) requestWakeLock();
       }
     });
   }
@@ -1035,6 +1556,7 @@
   if (typeof module !== "undefined" && module.exports) {
     module.exports = {
       defaultState: defaultState, migrate: migrate, normalizeWorkout: normalizeWorkout,
+      normalizeTemplate: normalizeTemplate,
       workoutVolume: workoutVolume, estimate1RM: estimate1RM, exercisePRs: exercisePRs,
       est1RMSeries: est1RMSeries, restRemaining: restRemaining,
       clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,

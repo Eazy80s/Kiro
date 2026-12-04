@@ -138,6 +138,39 @@ const m4 = app.migrate({
 });
 eq(m4.workouts[0].entries[0].sets[0], { weight: 0, reps: 0, done: true }, "migrate: Satz-Werte normalisiert");
 
+/* ---- Trainings-Vorlagen (#3): normalizeTemplate ---- */
+const exIds = { e1: true, e2: true };
+const tOk = app.normalizeTemplate(
+  { id: "t1", name: "Push Day", items: [
+    { exerciseId: "e1", sets: 4, targetReps: 5, targetWeight: 80 },
+    { exerciseId: "GHOST", sets: 3, targetReps: 10, targetWeight: 20 }, // unbekannt -> raus
+  ] }, exIds);
+eq(tOk.name, "Push Day", "Vorlage: Name übernommen");
+eq(tOk.items.length, 1, "Vorlage: Item mit unbekannter Übung verworfen");
+eq(tOk.items[0], { exerciseId: "e1", sets: 4, targetReps: 5, targetWeight: 80 }, "Vorlage: Zielwerte übernommen");
+
+// Default-/Clamp-Verhalten der Zielwerte.
+const tClamp = app.normalizeTemplate(
+  { name: "X", items: [{ exerciseId: "e1", sets: 999, targetReps: -3, targetWeight: -10 }] }, exIds);
+eq(tClamp.items[0].sets, 50, "Vorlage: Sätze nach oben geklemmt");
+eq(tClamp.items[0].targetReps, 0, "Vorlage: negative Ziel-Wdh. -> 0");
+eq(tClamp.items[0].targetWeight, 0, "Vorlage: negatives Ziel-Gewicht -> 0");
+
+const tMissingSets = app.normalizeTemplate({ name: "Y", items: [{ exerciseId: "e1" }] }, exIds);
+eq(tMissingSets.items[0].sets, 3, "Vorlage: fehlende Satzanzahl -> Default 3");
+
+eq(app.normalizeTemplate(null, exIds), null, "Vorlage: null -> null");
+
+// Vorlagen überstehen migrate (abwärtskompatibel: alte Daten ohne templates).
+const mTpl = app.migrate({
+  exercises: [{ id: "e1", name: "Bankdrücken", muscle: "Brust" }],
+  templates: [{ id: "t1", name: "Push", items: [{ exerciseId: "e1", sets: 3, targetReps: 5, targetWeight: 60 }] }],
+});
+eq(mTpl.templates.length, 1, "migrate: Vorlage übernommen");
+eq(mTpl.templates[0].items[0].targetWeight, 60, "migrate: Ziel-Gewicht erhalten");
+const mNoTpl = app.migrate({ exercises: [] });
+eq(mNoTpl.templates, [], "migrate: alte Daten ohne templates -> leeres Array");
+
 /* ---- Ergebnis ---- */
 console.log(`\nKrafttraining-Tests: ${passed} ok, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

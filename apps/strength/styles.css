@@ -101,6 +101,22 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 /* ---- Training: active ---- */
 .workout-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
 .workout-head h2 { margin-bottom: 2px; }
+.workout-head-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* ---- Idle: Trainings-Vorlagen als Kacheln ---- */
+.idle-templates { margin-top: 28px; text-align: left; }
+.idle-templates h3 { margin: 0 0 10px; }
+.template-tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.tpl-tile {
+  display: flex; flex-direction: column; gap: 6px; text-align: left;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 16px; box-shadow: var(--shadow-md); cursor: pointer; font: inherit; color: inherit;
+  transition: transform 0.12s, border-color 0.15s, box-shadow 0.15s;
+}
+.tpl-tile:hover, .tpl-tile:focus-visible { transform: translateY(-2px); border-color: var(--accent); box-shadow: var(--shadow-lg); outline: none; }
+.tpl-tile .tpl-name { font-weight: 700; font-size: 1.05rem; }
+.tpl-tile .tpl-meta { color: var(--muted); font-size: 0.84rem; }
+.tpl-tile .tpl-start { margin-top: 4px; color: var(--accent); font-weight: 700; font-size: 0.85rem; }
 .workout-exercises { display: grid; gap: 14px; margin-bottom: 16px; }
 
 .we-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px 16px; box-shadow: var(--shadow-md); }
@@ -234,6 +250,80 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 .modal-message { color: var(--muted); margin-bottom: 16px; white-space: pre-wrap; }
 .modal-input { margin-bottom: 16px; }
 .modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+
+/* ---- Vorlagen-Verwaltung ---- */
+.templates-list { display: grid; gap: 14px; }
+.tpl-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 16px; box-shadow: var(--shadow-md); }
+.tpl-card-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 10px; }
+.tpl-card-name { font-weight: 700; font-size: 1.1rem; overflow-wrap: anywhere; }
+.tpl-card-actions { display: flex; gap: 6px; flex: 0 0 auto; }
+.tpl-items { display: grid; gap: 8px; margin-bottom: 10px; }
+.tpl-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--surface-2); border-radius: 10px; }
+.tpl-item-info { min-width: 0; flex: 1; }
+.tpl-item-name { font-weight: 650; overflow-wrap: anywhere; }
+.tpl-item-target { color: var(--muted); font-size: 0.82rem; }
+.tpl-item-actions { display: flex; gap: 4px; }
+.tpl-empty { color: var(--muted); font-size: 0.88rem; }
+.tpl-add-row { display: flex; gap: 8px; flex-wrap: wrap; }
+.tpl-add-row select { flex: 1 1 160px; }
+
+/* Ziel-Editor im Modal */
+.target-fields { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.target-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; font-weight: 600; flex: 1 1 90px; }
+
+/* ---- FOKUS-MODUS (#4) ---- */
+.focus-overlay {
+  position: fixed; inset: 0; z-index: 80; background: var(--bg); color: var(--text);
+  display: flex; flex-direction: column; padding: 16px clamp(16px, 5vw, 48px);
+}
+.focus-overlay[hidden] { display: none; }
+.focus-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.focus-exit { background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+  border-radius: 10px; padding: 8px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+.focus-exit:hover { border-color: var(--accent); color: var(--accent); }
+.focus-progress { color: var(--muted); font-size: 0.9rem; font-weight: 600; }
+
+.focus-stage {
+  flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 18px; text-align: center; min-height: 0;
+}
+.focus-stage[hidden] { display: none; }
+.focus-exercise { font-size: clamp(1.8rem, 6vw, 3.2rem); font-weight: 800; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.focus-setline { font-size: clamp(1rem, 3vw, 1.4rem); color: var(--muted); font-weight: 600; }
+.focus-target {
+  font-size: clamp(1rem, 3.2vw, 1.5rem); font-weight: 700; color: var(--accent);
+  background: var(--surface); border: 1px solid var(--border); border-radius: 999px; padding: 6px 18px;
+}
+.focus-values { display: flex; align-items: center; gap: 14px; }
+.focus-val { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.focus-val input {
+  width: clamp(110px, 26vw, 180px); text-align: center; font-size: clamp(2rem, 8vw, 3.4rem);
+  font-weight: 800; padding: 6px 8px; border-radius: 14px; font-variant-numeric: tabular-nums;
+}
+.focus-unit { font-size: 0.9rem; color: var(--muted); font-weight: 600; }
+.focus-x { font-size: clamp(1.6rem, 5vw, 2.6rem); color: var(--muted); font-weight: 700; }
+
+.focus-big-btn {
+  background: var(--accent); color: #fff; border: none; border-radius: 18px;
+  padding: clamp(16px, 4vw, 24px) clamp(28px, 8vw, 56px); font: inherit;
+  font-size: clamp(1.1rem, 3.5vw, 1.5rem); font-weight: 800; cursor: pointer;
+  box-shadow: var(--shadow-lg); transition: transform 0.08s, background 0.15s; width: min(440px, 100%);
+}
+.focus-big-btn:hover { background: var(--accent-hover); }
+.focus-big-btn:active { transform: translateY(2px); }
+.focus-link { background: none; border: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.focus-link:hover { color: var(--accent); }
+
+.focus-rest-label { font-size: clamp(1rem, 3vw, 1.4rem); color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
+.focus-countdown { font-size: clamp(4rem, 20vw, 9rem); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; color: var(--accent); }
+.focus-overlay.rest-ending .focus-countdown { animation: pulse 0.6s ease-in-out infinite; }
+.focus-rest-next { color: var(--muted); font-size: clamp(0.95rem, 2.6vw, 1.2rem); }
+.focus-rest-actions { display: flex; gap: 12px; }
+.focus-adj { background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+  border-radius: 12px; padding: 12px 20px; font: inherit; font-weight: 700; cursor: pointer; font-size: 1.05rem; }
+.focus-adj:hover { border-color: var(--accent); color: var(--accent); }
+
+.focus-foot { display: flex; justify-content: center; gap: 18px; color: var(--muted); font-size: 0.9rem; font-variant-numeric: tabular-nums; padding-top: 8px; }
 
 /* ---- Responsive ---- */
 @media (max-width: 720px) {

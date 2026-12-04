@@ -60,6 +60,10 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   **Regenerations-Ansicht** (trainierte Muskelgruppen bleiben 3 Tage markiert: Tag 1–2 kräftig,
   Tag 3 leichter; erneutes Training setzt zurück)). Übungen zusätzlich nach **Muskelgruppe**
   filterbar. Nach dem letzten Satz zeigt der Abschluss-Screen die trainierten Muskeln am Körper.
+  Körpergrafik als erkennbare Figur mit **Teilbereichen** (z. B. Quadrizeps/Hamstring/Gesäß/Waden,
+  Lat/oberer/unterer Rücken, Bizeps/Trizeps): Übungen können optionale Teilbereiche tragen
+  (vorbefüllt), sodass die Abschluss-Grafik gezielt zeigt, welche Teile eines Trainings
+  ausgelassen wurden.
   **Geräte-Sync** (Supabase, optional) mit demselben Konto wie der Launcher —
   eigene Tabelle `strength_state`, „zuletzt gespeichert gewinnt“, lokale Sicherung
   und Online/Offline-Anzeige (siehe `supabase-setup-strength.sql`). **Trainings-

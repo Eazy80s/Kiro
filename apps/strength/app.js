@@ -30,81 +30,113 @@
   var MUSCLES = ["Brust", "Rücken", "Beine", "Schultern", "Arme", "Bauch", "Ganzkörper", "Sonstige"];
   var EQUIPMENT = ["Langhantel", "Kurzhantel", "Maschine", "Kabel", "Körpergewicht", "Sonstige"];
 
+  // Teilbereiche je Muskelgruppe (#Schritt 2). Eine Übung kann optional Teilbereiche
+  // tragen; dann färbt die Körpergrafik nur diese. Ohne Teilbereiche gilt die ganze
+  // Muskelgruppe (alle ihre Teilbereiche). Nur für die GRAFIK relevant — Statistik,
+  // Volumen und Regeneration bleiben auf Muskelgruppen-Ebene.
+  var SUBREGIONS = {
+    "Brust": ["Obere Brust", "Untere Brust"],
+    "Rücken": ["Oberer Rücken", "Lat", "Unterer Rücken"],
+    "Beine": ["Quadrizeps", "Hamstring", "Gesäß", "Waden"],
+    "Schultern": ["Vordere Schulter", "Seitliche Schulter", "Hintere Schulter"],
+    "Arme": ["Bizeps", "Trizeps", "Unterarm"],
+    "Bauch": ["Bauch"],
+    "Ganzkörper": [],
+    "Sonstige": [],
+  };
+  function subRegionsOf(muscle) { return SUBREGIONS[muscle] || []; }
+  function allSubRegions() {
+    var out = [];
+    MUSCLES.forEach(function (m) { subRegionsOf(m).forEach(function (s) { out.push(s); }); });
+    return out;
+  }
+  // Gültige Teilbereiche einer Übung normalisieren (nur solche, die zur Muskelgruppe
+  // passen; Duplikate raus). Leer = ganze Muskelgruppe.
+  function normalizeSubRegions(list, muscle) {
+    var allowed = {};
+    subRegionsOf(muscle).forEach(function (s) { allowed[s] = true; });
+    var seen = {}, out = [];
+    (Array.isArray(list) ? list : []).forEach(function (s) {
+      if (allowed[s] && !seen[s]) { seen[s] = true; out.push(s); }
+    });
+    return out;
+  }
+
   // Kuratierte Übungsbibliothek (Name, Muskelgruppe, Equipment). Wird beim
   // ersten Start angelegt und per „Bibliothek auffüllen“ idempotent ergänzt.
   var DEFAULT_LIBRARY = [
-    // Brust
-    ["Bankdrücken", "Brust", "Langhantel"],
-    ["Schrägbankdrücken", "Brust", "Langhantel"],
-    ["Negativbankdrücken", "Brust", "Langhantel"],
-    ["Kurzhantel-Bankdrücken", "Brust", "Kurzhantel"],
-    ["Schrägbank-Kurzhanteldrücken", "Brust", "Kurzhantel"],
-    ["Kurzhantel-Fliegende", "Brust", "Kurzhantel"],
-    ["Brustpresse (Maschine)", "Brust", "Maschine"],
-    ["Pec Deck / Butterfly", "Brust", "Maschine"],
-    ["Kabel-Crossover", "Brust", "Kabel"],
-    ["Liegestütze", "Brust", "Körpergewicht"],
-    ["Dips (Brust)", "Brust", "Körpergewicht"],
+    // Brust  (4. Element = optionale Teilbereiche für die Körpergrafik)
+    ["Bankdrücken", "Brust", "Langhantel", ["Untere Brust"]],
+    ["Schrägbankdrücken", "Brust", "Langhantel", ["Obere Brust"]],
+    ["Negativbankdrücken", "Brust", "Langhantel", ["Untere Brust"]],
+    ["Kurzhantel-Bankdrücken", "Brust", "Kurzhantel", ["Untere Brust"]],
+    ["Schrägbank-Kurzhanteldrücken", "Brust", "Kurzhantel", ["Obere Brust"]],
+    ["Kurzhantel-Fliegende", "Brust", "Kurzhantel", []],
+    ["Brustpresse (Maschine)", "Brust", "Maschine", []],
+    ["Pec Deck / Butterfly", "Brust", "Maschine", []],
+    ["Kabel-Crossover", "Brust", "Kabel", []],
+    ["Liegestütze", "Brust", "Körpergewicht", []],
+    ["Dips (Brust)", "Brust", "Körpergewicht", ["Untere Brust"]],
     // Rücken
-    ["Kreuzheben", "Rücken", "Langhantel"],
-    ["Langhantelrudern", "Rücken", "Langhantel"],
-    ["T-Bar-Rudern", "Rücken", "Langhantel"],
-    ["Kurzhantelrudern (einarmig)", "Rücken", "Kurzhantel"],
-    ["Klimmzug", "Rücken", "Körpergewicht"],
-    ["Latzug", "Rücken", "Kabel"],
-    ["Kabelrudern (sitzend)", "Rücken", "Kabel"],
-    ["Rudermaschine", "Rücken", "Maschine"],
-    ["Überzüge (Kabel)", "Rücken", "Kabel"],
-    ["Hyperextension", "Rücken", "Körpergewicht"],
+    ["Kreuzheben", "Rücken", "Langhantel", ["Unterer Rücken", "Oberer Rücken"]],
+    ["Langhantelrudern", "Rücken", "Langhantel", ["Oberer Rücken", "Lat"]],
+    ["T-Bar-Rudern", "Rücken", "Langhantel", ["Oberer Rücken", "Lat"]],
+    ["Kurzhantelrudern (einarmig)", "Rücken", "Kurzhantel", ["Lat", "Oberer Rücken"]],
+    ["Klimmzug", "Rücken", "Körpergewicht", ["Lat"]],
+    ["Latzug", "Rücken", "Kabel", ["Lat"]],
+    ["Kabelrudern (sitzend)", "Rücken", "Kabel", ["Oberer Rücken", "Lat"]],
+    ["Rudermaschine", "Rücken", "Maschine", ["Oberer Rücken", "Lat"]],
+    ["Überzüge (Kabel)", "Rücken", "Kabel", ["Lat"]],
+    ["Hyperextension", "Rücken", "Körpergewicht", ["Unterer Rücken"]],
     // Beine
-    ["Kniebeuge", "Beine", "Langhantel"],
-    ["Frontkniebeuge", "Beine", "Langhantel"],
-    ["Rumänisches Kreuzheben", "Beine", "Langhantel"],
-    ["Ausfallschritte", "Beine", "Kurzhantel"],
-    ["Bulgarische Split-Kniebeuge", "Beine", "Kurzhantel"],
-    ["Beinpresse", "Beine", "Maschine"],
-    ["Beinstrecker", "Beine", "Maschine"],
-    ["Beinbeuger (liegend)", "Beine", "Maschine"],
-    ["Wadenheben (stehend)", "Beine", "Maschine"],
-    ["Hip Thrust", "Beine", "Langhantel"],
-    ["Goblet-Kniebeuge", "Beine", "Kurzhantel"],
+    ["Kniebeuge", "Beine", "Langhantel", ["Quadrizeps", "Gesäß"]],
+    ["Frontkniebeuge", "Beine", "Langhantel", ["Quadrizeps"]],
+    ["Rumänisches Kreuzheben", "Beine", "Langhantel", ["Hamstring", "Gesäß"]],
+    ["Ausfallschritte", "Beine", "Kurzhantel", ["Quadrizeps", "Gesäß"]],
+    ["Bulgarische Split-Kniebeuge", "Beine", "Kurzhantel", ["Quadrizeps", "Gesäß"]],
+    ["Beinpresse", "Beine", "Maschine", ["Quadrizeps", "Gesäß"]],
+    ["Beinstrecker", "Beine", "Maschine", ["Quadrizeps"]],
+    ["Beinbeuger (liegend)", "Beine", "Maschine", ["Hamstring"]],
+    ["Wadenheben (stehend)", "Beine", "Maschine", ["Waden"]],
+    ["Hip Thrust", "Beine", "Langhantel", ["Gesäß"]],
+    ["Goblet-Kniebeuge", "Beine", "Kurzhantel", ["Quadrizeps", "Gesäß"]],
     // Schultern
-    ["Schulterdrücken (Langhantel)", "Schultern", "Langhantel"],
-    ["Schulterdrücken (Kurzhantel)", "Schultern", "Kurzhantel"],
-    ["Arnold-Drücken", "Schultern", "Kurzhantel"],
-    ["Seitheben", "Schultern", "Kurzhantel"],
-    ["Frontheben", "Schultern", "Kurzhantel"],
-    ["Reverse Flys", "Schultern", "Kurzhantel"],
-    ["Face Pulls", "Schultern", "Kabel"],
-    ["Schulterpresse (Maschine)", "Schultern", "Maschine"],
-    ["Aufrechtes Rudern", "Schultern", "Langhantel"],
-    ["Shrugs (Nacken)", "Schultern", "Kurzhantel"],
+    ["Schulterdrücken (Langhantel)", "Schultern", "Langhantel", ["Vordere Schulter", "Seitliche Schulter"]],
+    ["Schulterdrücken (Kurzhantel)", "Schultern", "Kurzhantel", ["Vordere Schulter", "Seitliche Schulter"]],
+    ["Arnold-Drücken", "Schultern", "Kurzhantel", ["Vordere Schulter", "Seitliche Schulter"]],
+    ["Seitheben", "Schultern", "Kurzhantel", ["Seitliche Schulter"]],
+    ["Frontheben", "Schultern", "Kurzhantel", ["Vordere Schulter"]],
+    ["Reverse Flys", "Schultern", "Kurzhantel", ["Hintere Schulter"]],
+    ["Face Pulls", "Schultern", "Kabel", ["Hintere Schulter"]],
+    ["Schulterpresse (Maschine)", "Schultern", "Maschine", ["Vordere Schulter", "Seitliche Schulter"]],
+    ["Aufrechtes Rudern", "Schultern", "Langhantel", ["Seitliche Schulter"]],
+    ["Shrugs (Nacken)", "Schultern", "Kurzhantel", []],
     // Arme
-    ["Bizeps-Curl (Langhantel)", "Arme", "Langhantel"],
-    ["Bizeps-Curl (Kurzhantel)", "Arme", "Kurzhantel"],
-    ["Hammer-Curls", "Arme", "Kurzhantel"],
-    ["Konzentrationscurls", "Arme", "Kurzhantel"],
-    ["SZ-Curls", "Arme", "Langhantel"],
-    ["Kabel-Bizepscurls", "Arme", "Kabel"],
-    ["Trizepsdrücken (Kabel)", "Arme", "Kabel"],
-    ["Trizeps-Seil (Kabel)", "Arme", "Kabel"],
-    ["Französisches Drücken", "Arme", "Langhantel"],
-    ["Enges Bankdrücken", "Arme", "Langhantel"],
-    ["Dips (Trizeps)", "Arme", "Körpergewicht"],
-    ["Kickbacks", "Arme", "Kurzhantel"],
+    ["Bizeps-Curl (Langhantel)", "Arme", "Langhantel", ["Bizeps"]],
+    ["Bizeps-Curl (Kurzhantel)", "Arme", "Kurzhantel", ["Bizeps"]],
+    ["Hammer-Curls", "Arme", "Kurzhantel", ["Bizeps", "Unterarm"]],
+    ["Konzentrationscurls", "Arme", "Kurzhantel", ["Bizeps"]],
+    ["SZ-Curls", "Arme", "Langhantel", ["Bizeps"]],
+    ["Kabel-Bizepscurls", "Arme", "Kabel", ["Bizeps"]],
+    ["Trizepsdrücken (Kabel)", "Arme", "Kabel", ["Trizeps"]],
+    ["Trizeps-Seil (Kabel)", "Arme", "Kabel", ["Trizeps"]],
+    ["Französisches Drücken", "Arme", "Langhantel", ["Trizeps"]],
+    ["Enges Bankdrücken", "Arme", "Langhantel", ["Trizeps"]],
+    ["Dips (Trizeps)", "Arme", "Körpergewicht", ["Trizeps"]],
+    ["Kickbacks", "Arme", "Kurzhantel", ["Trizeps"]],
     // Bauch
-    ["Crunches", "Bauch", "Körpergewicht"],
-    ["Beinheben (hängend)", "Bauch", "Körpergewicht"],
-    ["Plank", "Bauch", "Körpergewicht"],
-    ["Russian Twists", "Bauch", "Körpergewicht"],
-    ["Bauchmaschine (Crunch)", "Bauch", "Maschine"],
-    ["Kabel-Crunch", "Bauch", "Kabel"],
-    ["Beinheben (liegend)", "Bauch", "Körpergewicht"],
+    ["Crunches", "Bauch", "Körpergewicht", []],
+    ["Beinheben (hängend)", "Bauch", "Körpergewicht", []],
+    ["Plank", "Bauch", "Körpergewicht", []],
+    ["Russian Twists", "Bauch", "Körpergewicht", []],
+    ["Bauchmaschine (Crunch)", "Bauch", "Maschine", []],
+    ["Kabel-Crunch", "Bauch", "Kabel", []],
+    ["Beinheben (liegend)", "Bauch", "Körpergewicht", []],
     // Ganzkörper
-    ["Clean & Press", "Ganzkörper", "Langhantel"],
-    ["Kettlebell Swing", "Ganzkörper", "Sonstige"],
-    ["Thruster", "Ganzkörper", "Langhantel"],
-    ["Burpees", "Ganzkörper", "Körpergewicht"],
+    ["Clean & Press", "Ganzkörper", "Langhantel", []],
+    ["Kettlebell Swing", "Ganzkörper", "Sonstige", []],
+    ["Thruster", "Ganzkörper", "Langhantel", []],
+    ["Burpees", "Ganzkörper", "Körpergewicht", []],
   ];
 
   var state = null;
@@ -125,7 +157,10 @@
 
   function seedExercises() {
     return DEFAULT_LIBRARY.map(function (e) {
-      return { id: uid(), name: e[0], muscle: e[1], equipment: e[2], note: "" };
+      return {
+        id: uid(), name: e[0], muscle: e[1], equipment: e[2], note: "",
+        subRegions: normalizeSubRegions(e[3] || [], e[1]),
+      };
     });
   }
 
@@ -140,12 +175,14 @@
       s.exercises = raw.exercises
         .filter(function (e) { return e && typeof e === "object" && typeof e.name === "string"; })
         .map(function (e) {
+          var muscle = MUSCLES.indexOf(e.muscle) !== -1 ? e.muscle : "Sonstige";
           return {
             id: typeof e.id === "string" && e.id ? e.id : uid(),
             name: e.name.slice(0, 120),
-            muscle: MUSCLES.indexOf(e.muscle) !== -1 ? e.muscle : "Sonstige",
+            muscle: muscle,
             equipment: EQUIPMENT.indexOf(e.equipment) !== -1 ? e.equipment : "Sonstige",
             note: typeof e.note === "string" ? e.note.slice(0, 300) : "",
+            subRegions: normalizeSubRegions(e.subRegions, muscle),
           };
         });
     }
@@ -400,6 +437,27 @@
       workout.entries.forEach(function (en) {
         var counts = en.sets.some(function (st) { return countsForVolume(st); });
         if (counts) set[exMuscle[en.exerciseId] || "Sonstige"] = true;
+      });
+    }
+    return set;
+  }
+
+  // Aktive TEILBEREICHE EINES Workouts (für die feinere Körpergrafik, #Schritt 2).
+  // Für jede trainierte Übung: hat sie Teilbereiche, zählen genau diese; sonst
+  // alle Teilbereiche ihrer Muskelgruppe (ganze Gruppe). Gibt ein Set
+  // { teilbereich: true } zurück.
+  function workoutSubRegions(workout, exercises) {
+    var exById = {};
+    (exercises || []).forEach(function (e) { exById[e.id] = e; });
+    var set = {};
+    if (workout && Array.isArray(workout.entries)) {
+      workout.entries.forEach(function (en) {
+        var counts = en.sets.some(function (st) { return countsForVolume(st); });
+        if (!counts) return;
+        var ex = exById[en.exerciseId];
+        if (!ex) return;
+        var subs = (ex.subRegions && ex.subRegions.length) ? ex.subRegions : subRegionsOf(ex.muscle);
+        subs.forEach(function (s) { set[s] = true; });
       });
     }
     return set;
@@ -1315,7 +1373,8 @@
     items.forEach(function (e) {
       var row = document.createElement("div");
       row.className = "ex-row" + (e.id === editingExerciseId ? " editing" : "");
-      var meta = e.muscle + (e.equipment && e.equipment !== "Sonstige" ? " · " + e.equipment : "") + (e.note ? " · " + e.note : "");
+      var subTxt = (e.subRegions && e.subRegions.length) ? " · " + e.subRegions.join(", ") : "";
+      var meta = e.muscle + subTxt + (e.equipment && e.equipment !== "Sonstige" ? " · " + e.equipment : "") + (e.note ? " · " + e.note : "");
       row.innerHTML =
         '<div class="ex-info">' +
           '<div class="ex-name">' + escapeHtml(e.name) + '</div>' +
@@ -1331,6 +1390,32 @@
     });
   }
 
+  // Teilbereich-Auswahl (Checkbox-Chips) passend zur gewählten Muskelgruppe.
+  function renderSubRegionChips(muscle, selected) {
+    var wrap = els.exerciseSubregions;
+    if (!wrap) return;
+    wrap.innerHTML = "";
+    var subs = subRegionsOf(muscle).filter(function (s) { return s !== muscle; }); // Bauch: kein eigener Chip
+    if (!subs.length) {
+      wrap.innerHTML = '<span class="muted">Für diese Muskelgruppe gibt es keine Teilbereiche.</span>';
+      return;
+    }
+    var sel = {}; (selected || []).forEach(function (s) { sel[s] = true; });
+    subs.forEach(function (s) {
+      var id = "sr-" + s.replace(/\s+/g, "-");
+      var label = document.createElement("label");
+      label.className = "subregion-chip";
+      label.innerHTML = '<input type="checkbox" value="' + escapeHtml(s) + '"' + (sel[s] ? " checked" : "") + '> ' + escapeHtml(s);
+      wrap.appendChild(label);
+    });
+  }
+  function readSubRegionChips() {
+    var wrap = els.exerciseSubregions;
+    if (!wrap) return [];
+    return Array.prototype.slice.call(wrap.querySelectorAll('input[type="checkbox"]:checked'))
+      .map(function (c) { return c.value; });
+  }
+
   function saveExerciseForm(e) {
     e.preventDefault();
     var name = els.exerciseName.value.trim();
@@ -1338,19 +1423,21 @@
     var muscle = els.exerciseMuscle.value;
     var equipment = els.exerciseEquipment.value || "Sonstige";
     var note = els.exerciseNote.value.trim();
+    var subRegions = normalizeSubRegions(readSubRegionChips(), muscle);
     if (editingExerciseId) {
       var ex = exerciseById(editingExerciseId);
-      if (ex) { ex.name = name.slice(0, 120); ex.muscle = muscle; ex.equipment = equipment; ex.note = note.slice(0, 300); }
+      if (ex) { ex.name = name.slice(0, 120); ex.muscle = muscle; ex.equipment = equipment; ex.note = note.slice(0, 300); ex.subRegions = subRegions; }
       cancelEditExercise();
       snackbar("Übung aktualisiert.");
     } else {
-      state.exercises.push({ id: uid(), name: name.slice(0, 120), muscle: muscle, equipment: equipment, note: note.slice(0, 300) });
+      state.exercises.push({ id: uid(), name: name.slice(0, 120), muscle: muscle, equipment: equipment, note: note.slice(0, 300), subRegions: subRegions });
       snackbar("Übung hinzugefügt.");
     }
     saveState();
     els.exerciseForm.reset();
     fillMuscleSelect(els.exerciseMuscle);
     fillEquipmentSelect(els.exerciseEquipment, null, false);
+    renderSubRegionChips(els.exerciseMuscle.value, []);
     renderExercises();
   }
 
@@ -1359,6 +1446,7 @@
     els.exerciseName.value = e.name;
     fillMuscleSelect(els.exerciseMuscle, e.muscle);
     fillEquipmentSelect(els.exerciseEquipment, e.equipment || "Sonstige", false);
+    renderSubRegionChips(e.muscle, e.subRegions || []);
     els.exerciseNote.value = e.note || "";
     els.exerciseSubmitBtn.textContent = "Änderungen speichern";
     els.exerciseCancelBtn.hidden = false;
@@ -1372,6 +1460,7 @@
     els.exerciseCancelBtn.hidden = true;
     fillMuscleSelect(els.exerciseMuscle);
     fillEquipmentSelect(els.exerciseEquipment, null, false);
+    renderSubRegionChips(els.exerciseMuscle.value, []);
     renderExercises();
   }
 
@@ -1893,7 +1982,7 @@
       return r > 0.75 ? 4 : r > 0.5 ? 3 : r > 0.25 ? 2 : 1;
     }
     function cls(m) { return "bm-region level-" + lvl(m); }
-    function titleOf(m) { return m + ": " + kgToDisplay(Math.round(region[m] || 0)) + " " + unitLabel(); }
+    function titleOf(m, sub) { return (sub || m) + ": " + kgToDisplay(Math.round(region[m] || 0)) + " " + unitLabel(); }
 
     // Zwei schematische Körper: Vorderansicht (Brust/Bauch/Schultern/Arme/Beine),
     // Rückansicht (Rücken/Schultern/Arme/Beine). Bewusst schematisch (keine
@@ -1916,10 +2005,11 @@
   function renderFocusBody() {
     var wrap = els.focusBody;
     if (!wrap || !state.active) return;
-    var trained = workoutMuscles(state.active, state.exercises);
-    function cls(m) { return "bm-region" + (trained[m] ? " regen-fresh" : ""); }
-    function titleOf(m) { return trained[m] ? m + ": trainiert" : m; }
-    var names = Object.keys(trained).filter(function (m) { return m !== "Sonstige"; });
+    // Feinere Teilbereiche DIESES Trainings (Schritt 2): nur trainierte Teile leuchten.
+    var subs = workoutSubRegions(state.active, state.exercises);
+    function cls(m, sub) { return "bm-region" + (sub && subs[sub] ? " regen-fresh" : ""); }
+    function titleOf(m, sub) { return sub + (sub && subs[sub] ? ": trainiert" : ""); }
+    var names = Object.keys(subs);
     wrap.innerHTML =
       '<div class="body-figs">' + bodyFrontSvg(cls, titleOf) + bodyBackSvg(cls, titleOf) + '</div>' +
       (names.length ? '<div class="focus-body-label">Trainiert: ' + escapeHtml(names.join(", ")) + '</div>' : '');
@@ -1930,17 +2020,19 @@
     var wrap = els.regenMap;
     if (!wrap) return;
     var rec = muscleRecency(state.workouts, state.exercises, todayIso());
+    // Regeneration bleibt auf Muskelgruppen-Ebene (alle Teilbereiche der Gruppe gleich).
     function cls(m) {
       var r = rec[m];
       if (!r) return "bm-region";
       return "bm-region " + (r.level === "recovering" ? "regen-recovering" : "regen-fresh");
     }
-    function titleOf(m) {
+    function titleOf(m, sub) {
       var r = rec[m];
-      if (!r) return m + ": erholt / trainierbar";
+      var label = sub || m;
+      if (!r) return label + ": erholt / trainierbar";
       var d = r.daysSince;
       var when = d === 0 ? "heute trainiert" : d === 1 ? "gestern trainiert" : "vor " + d + " Tagen trainiert";
-      return m + ": " + when + (r.level === "recovering" ? " · fast erholt" : " · in Erholung");
+      return label + ": " + when + (r.level === "recovering" ? " · fast erholt" : " · in Erholung");
     }
     var active = Object.keys(rec).length;
     wrap.innerHTML =
@@ -1951,73 +2043,60 @@
         : '<p class="muted">Noch keine kürzlich trainierte Muskelgruppe — leg los!</p>');
   }
 
-  function bodyFrontSvg(cls, titleOf) {
-    // Muskelregion als Grundform(en) (rect/ellipse) mit Klasse + Tooltip.
-    function e(muscle, shapes) {
-      return shapes.map(function (s) {
+  // Geschwungener, symmetrischer Körperumriss (absolute Koordinaten, um x=80
+  // gespiegelt). viewBox 160×340. (Visuell per Screenshot verifiziert.)
+  var BODY_OUTLINE = "M80 52 L88 54 L104 60 L112 74 L110 104 L106 140 L98 140 " +
+    "L100 108 L96 80 L92 110 L98 150 L100 176 L96 244 L93 308 L84 312 L84 176 " +
+    "L80 176 L76 176 L76 312 L67 308 L64 244 L60 176 L62 150 L68 110 L64 80 " +
+    "L60 108 L62 140 L54 140 L50 104 L48 74 L56 60 L72 54 Z";
+
+  // Baut eine der beiden Ansichten. `regions`: Liste von
+  //   { muscle, sub, shapes:[svg-grundformen] }.
+  // cls(muscle, sub) + titleOf(muscle, sub) kommen von der jeweiligen Render-Fn.
+  function bodySvg(label, regions, cls, titleOf) {
+    var parts = '<svg class="body-svg" viewBox="0 0 160 340" role="img" aria-label="Körper ' + label + '">' +
+      '<text x="80" y="12" text-anchor="middle" class="bm-label">' + label + '</text>' +
+      '<circle cx="80" cy="34" r="15" class="bm-base"/>' +
+      '<path class="bm-base" d="' + BODY_OUTLINE + '"/>';
+    regions.forEach(function (rg) {
+      rg.shapes.forEach(function (s) {
         var tag = s.split(" ")[0];
-        return '<' + s + ' class="' + cls(muscle) + '"><title>' + titleOf(muscle) + '</title></' + tag + '>';
-      }).join("");
-    }
-    // Zusammenhängender Körper aus Rundrechtecken + Ellipsen (keine fehleranfälligen
-    // Bezier-Konturen). Erst neutrale Verbinder (Kopf/Hals/Rumpf/Hüfte), dann Regionen.
-    // viewBox 160×330, symmetrisch um x=80. (Visuell verifiziert.)
-    return '<svg class="body-svg" viewBox="0 0 160 330" role="img" aria-label="Körper Vorderansicht">' +
-      '<text x="80" y="12" text-anchor="middle" class="bm-label">Vorne</text>' +
-      '<ellipse cx="80" cy="32" rx="15" ry="16" class="bm-base"/>' +       // Kopf
-      '<rect x="73" y="46" width="14" height="12" rx="5" class="bm-base"/>' + // Hals
-      '<rect x="56" y="56" width="48" height="96" rx="16" class="bm-base"/>' + // Rumpf
-      '<rect x="58" y="150" width="44" height="26" rx="12" class="bm-base"/>' + // Hüfte
-      // Schultern: zwei seitliche Deltoid-Kappen
-      e("Schultern", ['ellipse cx="60" cy="66" rx="8" ry="7"', 'ellipse cx="100" cy="66" rx="8" ry="7"']) +
-      // Brust links/rechts
-      e("Brust", ['rect x="58" y="74" width="20" height="26" rx="8"', 'rect x="82" y="74" width="20" height="26" rx="8"']) +
-      // Bauch: zwei Segmente (Rectus-Look)
-      e("Bauch", ['rect x="66" y="104" width="28" height="20" rx="6"', 'rect x="66" y="126" width="28" height="22" rx="6"']) +
-      // Arme: Bizeps (oben) + Unterarm (unten), beide Seiten
-      e("Arme", [
-        'ellipse cx="49" cy="74" rx="7" ry="12"', 'rect x="44" y="98" width="12" height="46" rx="6"',
-        'ellipse cx="111" cy="74" rx="7" ry="12"', 'rect x="104" y="98" width="12" height="46" rx="6"',
-      ]) +
-      // Beine: Quadrizeps (oben) + Unterschenkel (unten), beide Seiten
-      e("Beine", [
-        'rect x="60" y="176" width="18" height="68" rx="9"', 'rect x="62" y="246" width="15" height="64" rx="7"',
-        'rect x="82" y="176" width="18" height="68" rx="9"', 'rect x="83" y="246" width="15" height="64" rx="7"',
-      ]) +
-      '</svg>';
+        parts += '<' + s + ' class="' + cls(rg.muscle, rg.sub) + '"><title>' +
+          titleOf(rg.muscle, rg.sub) + '</title></' + tag + '>';
+      });
+    });
+    return parts + '</svg>';
   }
 
+  // Vorderansicht: Teilbereiche einzeln adressierbar.
+  function bodyFrontSvg(cls, titleOf) {
+    return bodySvg("Vorne", [
+      // Schultern (vordere/seitliche vorne sichtbar) — hier als „Vordere Schulter“.
+      { muscle: "Schultern", sub: "Vordere Schulter", shapes: ['ellipse cx="64" cy="66" rx="9" ry="7"', 'ellipse cx="96" cy="66" rx="9" ry="7"'] },
+      { muscle: "Brust", sub: "Obere Brust", shapes: ['rect x="63" y="74" width="15" height="11" rx="5"', 'rect x="82" y="74" width="15" height="11" rx="5"'] },
+      { muscle: "Brust", sub: "Untere Brust", shapes: ['rect x="63" y="87" width="15" height="13" rx="5"', 'rect x="82" y="87" width="15" height="13" rx="5"'] },
+      { muscle: "Bauch", sub: "Bauch", shapes: ['rect x="68" y="104" width="24" height="18" rx="6"', 'rect x="68" y="123" width="24" height="18" rx="6"'] },
+      { muscle: "Arme", sub: "Bizeps", shapes: ['ellipse cx="54" cy="88" rx="6" ry="13"', 'ellipse cx="106" cy="88" rx="6" ry="13"'] },
+      { muscle: "Arme", sub: "Unterarm", shapes: ['rect x="50" y="108" width="10" height="30" rx="5"', 'rect x="100" y="108" width="10" height="30" rx="5"'] },
+      { muscle: "Beine", sub: "Quadrizeps", shapes: ['rect x="66" y="180" width="15" height="60" rx="7"', 'rect x="79" y="180" width="15" height="60" rx="7"'] },
+      // „Unterschenkel vorne“ — als Waden mitgezählt (Beine-Teil Waden).
+      { muscle: "Beine", sub: "Waden", shapes: ['rect x="67" y="244" width="13" height="60" rx="6"', 'rect x="80" y="244" width="13" height="60" rx="6"'] },
+    ], cls, titleOf);
+  }
+
+  // Rückansicht.
   function bodyBackSvg(cls, titleOf) {
-    function e(muscle, shapes) {
-      return shapes.map(function (s) {
-        return '<' + s + ' class="' + cls(muscle) + '"><title>' + titleOf(muscle) + '</title></' + s.split(' ')[0] + '>';
-      }).join("");
-    }
-    return '<svg class="body-svg" viewBox="0 0 160 330" role="img" aria-label="Körper Rückansicht">' +
-      '<text x="80" y="12" text-anchor="middle" class="bm-label">Hinten</text>' +
-      '<ellipse cx="80" cy="32" rx="15" ry="16" class="bm-base"/>' +
-      '<rect x="73" y="46" width="14" height="12" rx="5" class="bm-base"/>' +
-      '<rect x="56" y="56" width="48" height="96" rx="16" class="bm-base"/>' +
-      '<rect x="58" y="150" width="44" height="26" rx="12" class="bm-base"/>' +
-      // Schultern: zwei hintere Deltas + Trapez-Mitte
-      e("Schultern", ['ellipse cx="60" cy="66" rx="8" ry="7"', 'ellipse cx="100" cy="66" rx="8" ry="7"', 'rect x="70" y="60" width="20" height="12" rx="5"']) +
-      // Rücken: zwei Lats + unterer Rücken
-      e("Rücken", [
-        'rect x="58" y="76" width="20" height="40" rx="8"', 'rect x="82" y="76" width="20" height="40" rx="8"',
-        'rect x="66" y="120" width="28" height="24" rx="8"',
-      ]) +
-      // Arme: Trizeps (oben) + Unterarm (unten)
-      e("Arme", [
-        'ellipse cx="49" cy="74" rx="7" ry="12"', 'rect x="44" y="98" width="12" height="46" rx="6"',
-        'ellipse cx="111" cy="74" rx="7" ry="12"', 'rect x="104" y="98" width="12" height="46" rx="6"',
-      ]) +
-      // Beine: Gesäß + Hamstring + Wade, beide Seiten
-      e("Beine", [
-        'ellipse cx="69" cy="164" rx="9" ry="9"', 'ellipse cx="91" cy="164" rx="9" ry="9"',
-        'rect x="60" y="176" width="18" height="52" rx="9"', 'rect x="82" y="176" width="18" height="52" rx="9"',
-        'rect x="62" y="232" width="15" height="78" rx="7"', 'rect x="83" y="232" width="15" height="78" rx="7"',
-      ]) +
-      '</svg>';
+    return bodySvg("Hinten", [
+      { muscle: "Schultern", sub: "Hintere Schulter", shapes: ['ellipse cx="64" cy="66" rx="9" ry="7"', 'ellipse cx="96" cy="66" rx="9" ry="7"'] },
+      { muscle: "Rücken", sub: "Oberer Rücken", shapes: ['rect x="68" y="74" width="24" height="16" rx="6"'] },
+      { muscle: "Rücken", sub: "Lat", shapes: ['rect x="63" y="76" width="15" height="40" rx="7"', 'rect x="82" y="76" width="15" height="40" rx="7"'] },
+      { muscle: "Rücken", sub: "Unterer Rücken", shapes: ['rect x="68" y="116" width="24" height="24" rx="7"'] },
+      { muscle: "Arme", sub: "Trizeps", shapes: ['ellipse cx="54" cy="88" rx="6" ry="13"', 'ellipse cx="106" cy="88" rx="6" ry="13"'] },
+      { muscle: "Arme", sub: "Unterarm", shapes: ['rect x="50" y="108" width="10" height="30" rx="5"', 'rect x="100" y="108" width="10" height="30" rx="5"'] },
+      { muscle: "Beine", sub: "Gesäß", shapes: ['ellipse cx="73" cy="176" rx="9" ry="8"', 'ellipse cx="87" cy="176" rx="9" ry="8"'] },
+      { muscle: "Beine", sub: "Hamstring", shapes: ['rect x="66" y="186" width="15" height="54" rx="7"', 'rect x="79" y="186" width="15" height="54" rx="7"'] },
+      { muscle: "Beine", sub: "Waden", shapes: ['rect x="67" y="244" width="13" height="60" rx="6"', 'rect x="80" y="244" width="13" height="60" rx="6"'] },
+    ], cls, titleOf);
   }
 
   // Jahres-Heatmap: letzte 52 Wochen, Zelle = Trainingsvolumen des Tages.
@@ -2455,6 +2534,7 @@
       "focusFinishSub:focus-finish-sub", "focusBody:focus-body", "focusFinishBtn:focus-finish-btn", "focusAddMore:focus-add-more",
       "focusWorkoutTimer:focus-workout-timer", "focusWorkoutVolume:focus-workout-volume",
       "exerciseForm:exercise-form", "exerciseName:exercise-name", "exerciseMuscle:exercise-muscle", "exerciseEquipment:exercise-equipment",
+      "exerciseSubregions:exercise-subregions",
       "exerciseMuscleFilter:exercise-muscle-filter", "exerciseEquipFilter:exercise-equip-filter", "fillLibraryBtn:fill-library-btn",
       "exerciseNote:exercise-note", "exerciseSubmitBtn:exercise-submit-btn", "exerciseCancelBtn:exercise-cancel-btn",
       "exerciseSearch:exercise-search", "exercisesList:exercises-list",
@@ -2523,6 +2603,10 @@
     els.exerciseEquipFilter.addEventListener("change", renderExercises);
     els.exerciseMuscleFilter.addEventListener("change", renderExercises);
     els.fillLibraryBtn.addEventListener("click", fillLibrary);
+    // Teilbereich-Chips an die gewählte Muskelgruppe anpassen (Auswahl zurücksetzen).
+    els.exerciseMuscle.addEventListener("change", function () {
+      renderSubRegionChips(els.exerciseMuscle.value, []);
+    });
 
     // Statistik
     els.prExercise.addEventListener("change", function () { saveState(); renderPrDetail(); });
@@ -2580,6 +2664,7 @@
     fillMuscleFilter(els.exerciseMuscleFilter, "");
     fillEquipmentSelect(els.exerciseEquipment, null, false);
     fillEquipmentSelect(els.exerciseEquipFilter, "", true);
+    renderSubRegionChips(els.exerciseMuscle.value, []);
     wireEvents();
     wireSyncEvents();
     refreshAll();
@@ -2628,6 +2713,7 @@
       platesPerSide: platesPerSide, defaultPlates: defaultPlates,
       volumeByMuscle: volumeByMuscle,
       muscleRecency: muscleRecency, workoutMuscles: workoutMuscles, daysBetweenIso: daysBetweenIso,
+      workoutSubRegions: workoutSubRegions, normalizeSubRegions: normalizeSubRegions, subRegionsOf: subRegionsOf, SUBREGIONS: SUBREGIONS,
       syncDecision: syncDecision, stateHasData: stateHasData,
       clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,
       MUSCLES: MUSCLES, EQUIPMENT: EQUIPMENT,

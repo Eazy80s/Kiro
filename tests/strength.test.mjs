@@ -361,6 +361,44 @@ eq(wm.Beine, undefined, "workoutMuscles: Beine nicht trainiert");
 // Nur Aufwärmsatz -> Muskel zählt nicht als trainiert.
 eq(app.workoutMuscles(warmOnly[0], recEx).Brust, undefined, "workoutMuscles: nur Aufwärmen -> nicht gezählt");
 
+/* ---- Teilbereiche (Schritt 2): normalizeSubRegions / workoutSubRegions ---- */
+
+// subRegionsOf / SUBREGIONS
+ok(app.subRegionsOf("Beine").indexOf("Waden") !== -1, "subRegionsOf: Beine enthält Waden");
+eq(app.subRegionsOf("Ganzkörper"), [], "subRegionsOf: Ganzkörper hat keine Teilbereiche");
+
+// normalizeSubRegions: nur gültige (zur Muskelgruppe passende), dedupliziert
+eq(app.normalizeSubRegions(["Waden", "Quadrizeps", "Bizeps", "Waden"], "Beine"),
+  ["Waden", "Quadrizeps"], "normalizeSubRegions: filtert fremde + Duplikate");
+eq(app.normalizeSubRegions(["Lat"], "Beine"), [], "normalizeSubRegions: Lat gehört nicht zu Beine");
+eq(app.normalizeSubRegions(null, "Brust"), [], "normalizeSubRegions: null -> leer");
+
+// migrate übernimmt gültige subRegions, verwirft fremde
+const mSub = app.migrate({ exercises: [
+  { id: "e1", name: "Wadenheben", muscle: "Beine", subRegions: ["Waden", "Bizeps"] },
+] });
+eq(mSub.exercises[0].subRegions, ["Waden"], "migrate: subRegions normalisiert (fremde raus)");
+
+// Seed-Bibliothek: Wadenheben hat nur Waden, Kniebeuge hat Quadrizeps+Gesäß
+const seeded3 = app.migrate(null);
+const waden = seeded3.exercises.find(function (e) { return e.name === "Wadenheben (stehend)"; });
+eq(waden.subRegions, ["Waden"], "Seed: Wadenheben -> nur Waden");
+const squat = seeded3.exercises.find(function (e) { return e.name === "Kniebeuge"; });
+eq(squat.subRegions, ["Quadrizeps", "Gesäß"], "Seed: Kniebeuge -> Quadrizeps+Gesäß");
+
+// workoutSubRegions: Übung MIT subRegions -> nur diese; OHNE -> alle der Muskelgruppe
+const subEx = [
+  { id: "e1", name: "Wadenheben", muscle: "Beine", subRegions: ["Waden"] },
+  { id: "e2", name: "Beinpresse", muscle: "Beine", subRegions: [] }, // leer -> ganze Gruppe
+];
+const w1Subs = app.workoutSubRegions(wk("2026-03-10", "e1"), subEx);
+eq(w1Subs, { Waden: true }, "workoutSubRegions: nur Waden bei gezielter Übung");
+const w2Subs = app.workoutSubRegions(wk("2026-03-10", "e2"), subEx);
+ok(w2Subs["Quadrizeps"] && w2Subs["Hamstring"] && w2Subs["Gesäß"] && w2Subs["Waden"],
+  "workoutSubRegions: ohne Teilbereiche -> alle Bein-Teilbereiche");
+// Nur Aufwärmsatz -> nichts
+eq(app.workoutSubRegions(warmOnly[0], recEx), {}, "workoutSubRegions: nur Aufwärmen -> leer");
+
 /* ---- Ergebnis ---- */
 console.log(`\nKrafttraining-Tests: ${passed} ok, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

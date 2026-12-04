@@ -1968,16 +1968,21 @@
       '<rect x="73" y="46" width="14" height="12" rx="5" class="bm-base"/>' + // Hals
       '<rect x="56" y="56" width="48" height="96" rx="16" class="bm-base"/>' + // Rumpf
       '<rect x="58" y="150" width="44" height="26" rx="12" class="bm-base"/>' + // Hüfte
-      e("Schultern", ['rect x="56" y="60" width="48" height="16" rx="8"']) +
-      e("Brust", ['rect x="58" y="78" width="20" height="28" rx="8"', 'rect x="82" y="78" width="20" height="28" rx="8"']) +
-      e("Bauch", ['rect x="64" y="110" width="32" height="38" rx="9"']) +
+      // Schultern: zwei seitliche Deltoid-Kappen
+      e("Schultern", ['ellipse cx="60" cy="66" rx="8" ry="7"', 'ellipse cx="100" cy="66" rx="8" ry="7"']) +
+      // Brust links/rechts
+      e("Brust", ['rect x="58" y="74" width="20" height="26" rx="8"', 'rect x="82" y="74" width="20" height="26" rx="8"']) +
+      // Bauch: zwei Segmente (Rectus-Look)
+      e("Bauch", ['rect x="66" y="104" width="28" height="20" rx="6"', 'rect x="66" y="126" width="28" height="22" rx="6"']) +
+      // Arme: Bizeps (oben) + Unterarm (unten), beide Seiten
       e("Arme", [
-        'rect x="42" y="62" width="14" height="42" rx="7"', 'rect x="44" y="106" width="12" height="40" rx="6"',
-        'rect x="104" y="62" width="14" height="42" rx="7"', 'rect x="104" y="106" width="12" height="40" rx="6"',
+        'ellipse cx="49" cy="74" rx="7" ry="12"', 'rect x="44" y="98" width="12" height="46" rx="6"',
+        'ellipse cx="111" cy="74" rx="7" ry="12"', 'rect x="104" y="98" width="12" height="46" rx="6"',
       ]) +
+      // Beine: Quadrizeps (oben) + Unterschenkel (unten), beide Seiten
       e("Beine", [
-        'rect x="60" y="176" width="18" height="70" rx="9"', 'rect x="62" y="246" width="15" height="64" rx="7"',
-        'rect x="82" y="176" width="18" height="70" rx="9"', 'rect x="83" y="246" width="15" height="64" rx="7"',
+        'rect x="60" y="176" width="18" height="68" rx="9"', 'rect x="62" y="246" width="15" height="64" rx="7"',
+        'rect x="82" y="176" width="18" height="68" rx="9"', 'rect x="83" y="246" width="15" height="64" rx="7"',
       ]) +
       '</svg>';
   }
@@ -1994,15 +1999,23 @@
       '<rect x="73" y="46" width="14" height="12" rx="5" class="bm-base"/>' +
       '<rect x="56" y="56" width="48" height="96" rx="16" class="bm-base"/>' +
       '<rect x="58" y="150" width="44" height="26" rx="12" class="bm-base"/>' +
-      e("Schultern", ['rect x="56" y="60" width="48" height="16" rx="8"']) +        // Schultern/Nacken
-      e("Rücken", ['rect x="58" y="78" width="44" height="44" rx="10"', 'rect x="64" y="124" width="32" height="24" rx="8"']) + // oberer + unterer Rücken
-      e("Arme", [
-        'rect x="42" y="62" width="14" height="42" rx="7"', 'rect x="44" y="106" width="12" height="40" rx="6"',
-        'rect x="104" y="62" width="14" height="42" rx="7"', 'rect x="104" y="106" width="12" height="40" rx="6"',
+      // Schultern: zwei hintere Deltas + Trapez-Mitte
+      e("Schultern", ['ellipse cx="60" cy="66" rx="8" ry="7"', 'ellipse cx="100" cy="66" rx="8" ry="7"', 'rect x="70" y="60" width="20" height="12" rx="5"']) +
+      // Rücken: zwei Lats + unterer Rücken
+      e("Rücken", [
+        'rect x="58" y="76" width="20" height="40" rx="8"', 'rect x="82" y="76" width="20" height="40" rx="8"',
+        'rect x="66" y="120" width="28" height="24" rx="8"',
       ]) +
+      // Arme: Trizeps (oben) + Unterarm (unten)
+      e("Arme", [
+        'ellipse cx="49" cy="74" rx="7" ry="12"', 'rect x="44" y="98" width="12" height="46" rx="6"',
+        'ellipse cx="111" cy="74" rx="7" ry="12"', 'rect x="104" y="98" width="12" height="46" rx="6"',
+      ]) +
+      // Beine: Gesäß + Hamstring + Wade, beide Seiten
       e("Beine", [
-        'rect x="60" y="176" width="18" height="70" rx="9"', 'rect x="62" y="246" width="15" height="64" rx="7"',
-        'rect x="82" y="176" width="18" height="70" rx="9"', 'rect x="83" y="246" width="15" height="64" rx="7"',
+        'ellipse cx="69" cy="164" rx="9" ry="9"', 'ellipse cx="91" cy="164" rx="9" ry="9"',
+        'rect x="60" y="176" width="18" height="52" rx="9"', 'rect x="82" y="176" width="18" height="52" rx="9"',
+        'rect x="62" y="232" width="15" height="78" rx="7"', 'rect x="83" y="232" width="15" height="78" rx="7"',
       ]) +
       '</svg>';
   }

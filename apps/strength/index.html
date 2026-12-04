@@ -133,6 +133,7 @@
       </form>
       <div class="exercise-filters">
         <input type="search" id="exercise-search" class="card-search" placeholder="🔍 Übungen durchsuchen …" aria-label="Übungen durchsuchen" />
+        <select id="exercise-muscle-filter" class="equip-filter" aria-label="Nach Muskelgruppe filtern"></select>
         <select id="exercise-equip-filter" class="equip-filter" aria-label="Nach Equipment filtern"></select>
         <button id="fill-library-btn" class="secondary-btn" title="Fehlende Standardübungen ergänzen">Bibliothek auffüllen</button>
       </div>
@@ -166,6 +167,12 @@
       </div>
       <div class="chart-card">
         <div id="body-map" class="body-map"></div>
+      </div>
+
+      <h3>Regeneration (letzte Trainings)</h3>
+      <p class="muted">Trainierte Muskelgruppen bleiben 3 Tage markiert (Tag 1–2 kräftig, Tag 3 leichter), danach gelten sie als erholt. Ein erneutes Training setzt den Zyklus zurück. Ganzkörper-Übungen zählen hier nicht.</p>
+      <div class="chart-card">
+        <div id="regen-map" class="body-map"></div>
       </div>
 
       <h4 class="stats-subhead">Volumen je Muskelgruppe</h4>
@@ -318,6 +325,7 @@
     <div id="focus-finish" class="focus-stage" hidden>
       <div class="focus-exercise">🎉 Alle Sätze erledigt</div>
       <div class="focus-setline" id="focus-finish-sub"></div>
+      <div id="focus-body" class="focus-body"></div>
       <button id="focus-finish-btn" class="focus-big-btn">Training beenden</button>
       <button id="focus-add-more" class="focus-link">Zurück zur Liste (mehr hinzufügen)</button>
     </div>

@@ -318,6 +318,49 @@ eq(mEq.exercises[2].equipment, "Sonstige", "Equipment: ungültig -> Sonstige");
 ok(app.EQUIPMENT.indexOf("Kurzhantel") !== -1, "EQUIPMENT enthält Kurzhantel");
 ok(app.EQUIPMENT.indexOf("Körpergewicht") !== -1, "EQUIPMENT enthält Körpergewicht");
 
+/* ---- Regeneration (#3): muscleRecency ---- */
+const recEx = [
+  { id: "e1", name: "Bankdrücken", muscle: "Brust" },
+  { id: "e2", name: "Kniebeuge", muscle: "Beine" },
+  { id: "e3", name: "Burpees", muscle: "Ganzkörper" },
+];
+function wk(date, exId) {
+  return { date: date, entries: [{ exerciseId: exId, sets: [{ weight: 100, reps: 5, done: true, type: "work" }] }] };
+}
+// Brust an versch. Tagen, heute = 2026-03-10.
+const today = "2026-03-10";
+// Tag 0 (heute): fresh
+eq(app.muscleRecency([wk("2026-03-10", "e1")], recEx, today).Brust.level, "fresh", "Regen: heute -> fresh (Tag 0)");
+// Tag 2: fresh
+eq(app.muscleRecency([wk("2026-03-08", "e1")], recEx, today).Brust.level, "fresh", "Regen: vor 2 Tagen -> fresh");
+// Tag 3: recovering
+eq(app.muscleRecency([wk("2026-03-07", "e1")], recEx, today).Brust.level, "recovering", "Regen: vor 3 Tagen -> recovering");
+// Tag 4: nicht mehr enthalten
+eq(app.muscleRecency([wk("2026-03-06", "e1")], recEx, today).Brust, undefined, "Regen: vor 4 Tagen -> erholt (nicht enthalten)");
+
+// Erneutes Training setzt zurück: jüngstes Datum zählt.
+const resetRec = app.muscleRecency([wk("2026-03-06", "e1"), wk("2026-03-10", "e1")], recEx, today);
+eq(resetRec.Brust.level, "fresh", "Regen: erneutes Training setzt Zyklus zurück (fresh)");
+eq(resetRec.Brust.daysSince, 0, "Regen: daysSince nach Reset = 0");
+
+// Ganzkörper zählt NICHT mit.
+eq(app.muscleRecency([wk("2026-03-10", "e3")], recEx, today).Ganzkörper, undefined, "Regen: Ganzkörper ausgeschlossen");
+
+// Aufwärmsätze allein lösen keinen Zyklus aus.
+const warmOnly = [{ date: "2026-03-10", entries: [{ exerciseId: "e1", sets: [{ weight: 40, reps: 10, done: true, type: "warmup" }] }] }];
+eq(app.muscleRecency(warmOnly, recEx, today).Brust, undefined, "Regen: nur Aufwärmsätze -> kein Zyklus");
+
+// daysBetweenIso
+eq(app.daysBetweenIso("2026-03-07", "2026-03-10"), 3, "daysBetweenIso: 3 Tage");
+eq(app.daysBetweenIso("2026-03-10", "2026-03-10"), 0, "daysBetweenIso: gleicher Tag = 0");
+
+/* ---- workoutMuscles (#2) ---- */
+const wm = app.workoutMuscles(wk("2026-03-10", "e1"), recEx);
+eq(wm.Brust, true, "workoutMuscles: Brust trainiert");
+eq(wm.Beine, undefined, "workoutMuscles: Beine nicht trainiert");
+// Nur Aufwärmsatz -> Muskel zählt nicht als trainiert.
+eq(app.workoutMuscles(warmOnly[0], recEx).Brust, undefined, "workoutMuscles: nur Aufwärmen -> nicht gezählt");
+
 /* ---- Ergebnis ---- */
 console.log(`\nKrafttraining-Tests: ${passed} ok, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

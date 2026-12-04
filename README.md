@@ -56,7 +56,10 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   **Verlauf** und **Statistik** (Gesamtvolumen,
   persönliche Rekorde, geschätztes 1RM nach Epley, Balken-Charts, **Jahres-Heatmap**
   der Trainingstage, **Volumen je Muskelgruppe** mit Zeitraum Woche/Monat/Gesamt,
-  **schematische Körper-Heatmap** (Vorder-/Rückansicht, Regionen nach Trainingsvolumen eingefärbt)).
+  **schematische Körper-Heatmap** (Vorder-/Rückansicht, Regionen nach Trainingsvolumen eingefärbt),
+  **Regenerations-Ansicht** (trainierte Muskelgruppen bleiben 3 Tage markiert: Tag 1–2 kräftig,
+  Tag 3 leichter; erneutes Training setzt zurück)). Übungen zusätzlich nach **Muskelgruppe**
+  filterbar. Nach dem letzten Satz zeigt der Abschluss-Screen die trainierten Muskeln am Körper.
   **Geräte-Sync** (Supabase, optional) mit demselben Konto wie der Launcher —
   eigene Tabelle `strength_state`, „zuletzt gespeichert gewinnt“, lokale Sicherung
   und Online/Offline-Anzeige (siehe `supabase-setup-strength.sql`). **Trainings-

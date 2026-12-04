@@ -284,6 +284,12 @@ tr.row-warmup td input { font-style: italic; }
 .bm-swatch.level-3 { background: color-mix(in srgb, var(--accent) 75%, var(--surface-2)); }
 .bm-swatch.level-4 { background: var(--accent); }
 
+/* Regeneration (#3): rot = in Erholung (Tag 1–2), gelb = fast erholt (Tag 3) */
+.bm-region.regen-fresh { fill: #dc2626; }
+.bm-region.regen-recovering { fill: #f5c518; }
+.bm-swatch.regen-fresh { background: #dc2626; }
+.bm-swatch.regen-recovering { background: #f5c518; }
+
 .pr-controls { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .pr-controls select { width: auto; min-width: 200px; }
 .pr-detail { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -394,6 +400,11 @@ tr.row-warmup td input { font-style: italic; }
 .focus-big-btn:active { transform: translateY(2px); }
 .focus-link { background: none; border: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
 .focus-link:hover { color: var(--accent); }
+
+.focus-body { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.focus-body .body-figs { display: flex; gap: 18px; }
+.focus-body .body-svg { width: 84px; }
+.focus-body-label { font-size: 0.9rem; color: var(--muted); font-weight: 600; }
 
 .focus-rest-label { font-size: clamp(1rem, 3vw, 1.4rem); color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
 .focus-countdown { font-size: clamp(4rem, 20vw, 9rem); font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; color: var(--accent); }

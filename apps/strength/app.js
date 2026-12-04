@@ -350,6 +350,61 @@
     return out;
   }
 
+  // Regenerations-Status je Muskelgruppe (#3). Für jede gezielt trainierte
+  // Muskelgruppe das jüngste Trainingsdatum (mit wertenden Sätzen) bestimmen und
+  // die Kalendertage seit damit vergleichen:
+  //   0–2 Tage -> "fresh" (frisch trainiert / in Erholung)
+  //   3 Tage   -> "recovering" (fast erholt)
+  //   >=4      -> nicht enthalten (wieder trainierbar)
+  // Ganzkörper zählt bewusst NICHT mit (Option B). Reine Logik, testbar.
+  function muscleRecency(workouts, exercises, todayIso) {
+    var exMuscle = {};
+    (exercises || []).forEach(function (e) { exMuscle[e.id] = e.muscle || "Sonstige"; });
+    var skip = { "Ganzkörper": true, "Sonstige": true };
+    // Jüngstes Datum je Muskelgruppe mit mind. einem wertenden Satz.
+    var latest = {};
+    (workouts || []).forEach(function (w) {
+      if (typeof w.date !== "string") return;
+      w.entries.forEach(function (en) {
+        var m = exMuscle[en.exerciseId] || "Sonstige";
+        if (skip[m]) return;
+        var counts = en.sets.some(function (st) { return countsForVolume(st); });
+        if (!counts) return;
+        if (!latest[m] || w.date > latest[m]) latest[m] = w.date;
+      });
+    });
+    var out = {};
+    Object.keys(latest).forEach(function (m) {
+      var days = daysBetweenIso(latest[m], todayIso);
+      if (days < 0) days = 0;
+      if (days <= 2) out[m] = { daysSince: days, level: "fresh", lastDate: latest[m] };
+      else if (days === 3) out[m] = { daysSince: days, level: "recovering", lastDate: latest[m] };
+      // >=4 -> nicht enthalten
+    });
+    return out;
+  }
+
+  // Ganze Kalendertage zwischen zwei ISO-Daten (b - a).
+  function daysBetweenIso(aIso, bIso) {
+    var a = new Date(aIso + "T00:00:00"), b = new Date(bIso + "T00:00:00");
+    if (isNaN(a) || isNaN(b)) return 0;
+    return Math.round((b - a) / 86400000);
+  }
+
+  // Muskelgruppen EINES Workouts (gezielt, wertende Sätze; für #2 Abschluss-Screen).
+  function workoutMuscles(workout, exercises) {
+    var exMuscle = {};
+    (exercises || []).forEach(function (e) { exMuscle[e.id] = e.muscle || "Sonstige"; });
+    var set = {};
+    if (workout && Array.isArray(workout.entries)) {
+      workout.entries.forEach(function (en) {
+        var counts = en.sets.some(function (st) { return countsForVolume(st); });
+        if (counts) set[exMuscle[en.exerciseId] || "Sonstige"] = true;
+      });
+    }
+    return set;
+  }
+
   // ISO-Datum vor n Tagen ab heute (lokal).
   function isoDaysAgo(n, fromIso) {
     var base = fromIso ? new Date(fromIso + "T00:00:00") : new Date();
@@ -1181,6 +1236,19 @@
     if (selected) sel.value = selected;
   }
 
+  function fillMuscleFilter(sel, selected) {
+    sel.innerHTML = "";
+    var all = document.createElement("option");
+    all.value = ""; all.textContent = "Alle Muskelgruppen";
+    sel.appendChild(all);
+    MUSCLES.forEach(function (m) {
+      var o = document.createElement("option");
+      o.value = m; o.textContent = m;
+      sel.appendChild(o);
+    });
+    if (selected) sel.value = selected;
+  }
+
   function fillEquipmentSelect(sel, selected, withAll) {
     sel.innerHTML = "";
     if (withAll) {
@@ -1232,14 +1300,16 @@
     list.innerHTML = "";
     var q = els.exerciseSearch.value.trim().toLowerCase();
     var equipFilter = els.exerciseEquipFilter ? els.exerciseEquipFilter.value : "";
+    var muscleFilter = els.exerciseMuscleFilter ? els.exerciseMuscleFilter.value : "";
     var items = state.exercises.filter(function (e) {
       if (equipFilter && e.equipment !== equipFilter) return false;
+      if (muscleFilter && e.muscle !== muscleFilter) return false;
       if (!q) return true;
       return (e.name + " " + e.muscle + " " + (e.equipment || "") + " " + e.note).toLowerCase().indexOf(q) !== -1;
     }).sort(function (a, b) { return a.name.localeCompare(b.name, "de"); });
 
     if (!items.length) {
-      list.innerHTML = '<p class="muted">' + (q || equipFilter ? "Keine Treffer." : "Noch keine Übungen.") + "</p>";
+      list.innerHTML = '<p class="muted">' + (q || equipFilter || muscleFilter ? "Keine Treffer." : "Noch keine Übungen.") + "</p>";
       return;
     }
     items.forEach(function (e) {
@@ -1663,6 +1733,7 @@
     var done = countDone();
     els.focusFinishSub.textContent = done + (done === 1 ? " Satz" : " Sätze") + " · " +
       kgToDisplay(workoutVolume(state.active)) + " " + unitLabel() + " Volumen";
+    renderFocusBody(); // #2: Körpergrafik der in diesem Training trainierten Muskeln
     updateFocusFoot();
     // #3: Melodie + Konfetti schon HIER (nach dem letzten Satz im Fokus-Modus),
     // nicht erst beim „Training beenden“-Klick. Nur wenn wirklich etwas erledigt ist.
@@ -1765,8 +1836,10 @@
     // Jahres-Heatmap der Trainingstage
     renderTrainingHeatmap();
 
-    // Volumen je Muskelgruppe (Zeitraum: Woche/Monat/Gesamt)
+    // Volumen je Muskelgruppe (Zeitraum: Woche/Monat/Gesamt) + Körper-Heatmap
     renderMuscleChart();
+    // Regenerations-Körpergrafik (#3, fester 3-Tage-Zyklus, zeitraumunabhängig)
+    renderRegenMap();
 
     // Volumen-Chart (letzte 12 Trainings, chronologisch)
     var recent = state.workouts.slice().sort(function (a, b) { return a.startedAt - b.startedAt; }).slice(-12);
@@ -1836,6 +1909,46 @@
         '<span class="bm-swatch level-3"></span><span class="bm-swatch level-4"></span>' +
         '<span class="muted">viel</span>' +
       '</div>';
+  }
+
+  // #2: Körpergrafik auf dem Abschluss-Screen — markiert die Muskelgruppen
+  // DIESES Trainings (Variante a).
+  function renderFocusBody() {
+    var wrap = els.focusBody;
+    if (!wrap || !state.active) return;
+    var trained = workoutMuscles(state.active, state.exercises);
+    function cls(m) { return "bm-region" + (trained[m] ? " regen-fresh" : ""); }
+    function titleOf(m) { return trained[m] ? m + ": trainiert" : m; }
+    var names = Object.keys(trained).filter(function (m) { return m !== "Sonstige"; });
+    wrap.innerHTML =
+      '<div class="body-figs">' + bodyFrontSvg(cls, titleOf) + bodyBackSvg(cls, titleOf) + '</div>' +
+      (names.length ? '<div class="focus-body-label">Trainiert: ' + escapeHtml(names.join(", ")) + '</div>' : '');
+  }
+
+  // #3: Regenerations-Körpergrafik — Regionen nach „fresh/recovering" eingefärbt.
+  function renderRegenMap() {
+    var wrap = els.regenMap;
+    if (!wrap) return;
+    var rec = muscleRecency(state.workouts, state.exercises, todayIso());
+    function cls(m) {
+      var r = rec[m];
+      if (!r) return "bm-region";
+      return "bm-region " + (r.level === "recovering" ? "regen-recovering" : "regen-fresh");
+    }
+    function titleOf(m) {
+      var r = rec[m];
+      if (!r) return m + ": erholt / trainierbar";
+      var d = r.daysSince;
+      var when = d === 0 ? "heute trainiert" : d === 1 ? "gestern trainiert" : "vor " + d + " Tagen trainiert";
+      return m + ": " + when + (r.level === "recovering" ? " · fast erholt" : " · in Erholung");
+    }
+    var active = Object.keys(rec).length;
+    wrap.innerHTML =
+      '<div class="body-figs">' + bodyFrontSvg(cls, titleOf) + bodyBackSvg(cls, titleOf) + '</div>' +
+      (active
+        ? '<div class="body-legend"><span class="bm-swatch regen-fresh"></span><span class="muted">in Erholung (Tag 1–2)</span>' +
+          '<span class="bm-swatch regen-recovering"></span><span class="muted">fast erholt (Tag 3)</span></div>'
+        : '<p class="muted">Noch keine kürzlich trainierte Muskelgruppe — leg los!</p>');
   }
 
   function bodyFrontSvg(cls, titleOf) {
@@ -2305,15 +2418,15 @@
       "focusDoneBtn:focus-done-btn", "focusSkipSetBtn:focus-skip-set-btn",
       "focusCountdown:focus-countdown", "focusRestNext:focus-rest-next",
       "focusRestMinus:focus-rest-minus", "focusRestPlus:focus-rest-plus", "focusRestSkip:focus-rest-skip",
-      "focusFinishSub:focus-finish-sub", "focusFinishBtn:focus-finish-btn", "focusAddMore:focus-add-more",
+      "focusFinishSub:focus-finish-sub", "focusBody:focus-body", "focusFinishBtn:focus-finish-btn", "focusAddMore:focus-add-more",
       "focusWorkoutTimer:focus-workout-timer", "focusWorkoutVolume:focus-workout-volume",
       "exerciseForm:exercise-form", "exerciseName:exercise-name", "exerciseMuscle:exercise-muscle", "exerciseEquipment:exercise-equipment",
-      "exerciseEquipFilter:exercise-equip-filter", "fillLibraryBtn:fill-library-btn",
+      "exerciseMuscleFilter:exercise-muscle-filter", "exerciseEquipFilter:exercise-equip-filter", "fillLibraryBtn:fill-library-btn",
       "exerciseNote:exercise-note", "exerciseSubmitBtn:exercise-submit-btn", "exerciseCancelBtn:exercise-cancel-btn",
       "exerciseSearch:exercise-search", "exercisesList:exercises-list",
       "historySummary:history-summary", "historyList:history-list",
       "statsChips:stats-chips", "volumeChart:volume-chart", "prExercise:pr-exercise", "prDetail:pr-detail", "est1rmChart:est1rm-chart",
-      "trainingHeatmap:training-heatmap", "muscleChart:muscle-chart", "bodyMap:body-map",
+      "trainingHeatmap:training-heatmap", "muscleChart:muscle-chart", "bodyMap:body-map", "regenMap:regen-map",
       "trainingSettingsForm:training-settings-form", "unitSelect:unit-select", "defaultRest:default-rest", "barWeight:bar-weight", "soundOn:sound-on",
       "trainingSettingsStatus:training-settings-status",
       "exportBtn:export-btn", "importFile:import-file", "dataStatus:data-status", "resetBtn:reset-btn",
@@ -2374,6 +2487,7 @@
     els.exerciseCancelBtn.addEventListener("click", cancelEditExercise);
     els.exerciseSearch.addEventListener("input", renderExercises);
     els.exerciseEquipFilter.addEventListener("change", renderExercises);
+    els.exerciseMuscleFilter.addEventListener("change", renderExercises);
     els.fillLibraryBtn.addEventListener("click", fillLibrary);
 
     // Statistik
@@ -2429,6 +2543,7 @@
     cacheEls();
     applyTheme(getTheme());
     fillMuscleSelect(els.exerciseMuscle);
+    fillMuscleFilter(els.exerciseMuscleFilter, "");
     fillEquipmentSelect(els.exerciseEquipment, null, false);
     fillEquipmentSelect(els.exerciseEquipFilter, "", true);
     wireEvents();
@@ -2478,6 +2593,7 @@
       est1RMSeries: est1RMSeries, restRemaining: restRemaining, normalizeRpe: normalizeRpe,
       platesPerSide: platesPerSide, defaultPlates: defaultPlates,
       volumeByMuscle: volumeByMuscle,
+      muscleRecency: muscleRecency, workoutMuscles: workoutMuscles, daysBetweenIso: daysBetweenIso,
       syncDecision: syncDecision, stateHasData: stateHasData,
       clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,
       MUSCLES: MUSCLES, EQUIPMENT: EQUIPMENT,

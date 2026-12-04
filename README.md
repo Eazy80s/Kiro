@@ -50,6 +50,7 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   sätze zählen nicht ins Volumen; optionales **RPE** je Satz; **„Letztes Mal“**-Anzeige
   der vorigen Werte), **Satzpausen-Timer** mit Signalton (eigener
   Ton beim Pausenstart und -ende, Countdown-Ticks in den letzten Sekunden),
+  **Scheibenrechner** (welche Hantelscheiben pro Seite, Stangengewicht einstellbar),
   **Verlauf** und **Statistik** (Gesamtvolumen,
   persönliche Rekorde, geschätztes 1RM nach Epley, Balken-Charts). **Trainings-
   Vorlagen** (z. B. „Push Day“) mit Ziel-Sätzen/-Wiederholungen/-Gewicht, die beim

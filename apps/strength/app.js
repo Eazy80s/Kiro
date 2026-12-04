@@ -51,7 +51,7 @@
       templates: [],
       workouts: [],    // abgeschlossen: { id, date, startedAt, endedAt, entries:[{exerciseId, sets:[{weight,reps,done}]}] }
       active: null,    // laufendes Training (gleiche Struktur wie ein workout) oder null
-      settings: { unit: "kg", defaultRest: 90, sound: true },
+      settings: { unit: "kg", defaultRest: 90, sound: true, barWeight: 20 },
       ui: { lastStatsExerciseId: "", focusMode: false },
     };
   }
@@ -98,6 +98,8 @@
       s.settings.unit = raw.settings.unit === "lb" ? "lb" : "kg";
       s.settings.defaultRest = clampInt(raw.settings.defaultRest, 0, 900, 90);
       s.settings.sound = raw.settings.sound !== false;
+      s.settings.barWeight = toNum(raw.settings.barWeight, 20); // kg; Stangengewicht
+      if (s.settings.barWeight <= 0 || s.settings.barWeight > 100) s.settings.barWeight = 20;
     }
     if (Array.isArray(raw.templates)) {
       s.templates = raw.templates.map(function (t) { return normalizeTemplate(t, exIds); }).filter(Boolean);
@@ -311,6 +313,101 @@
   function restRemaining(endsAt, now) {
     now = typeof now === "number" ? now : Date.now();
     return Math.max(0, Math.ceil((endsAt - now) / 1000));
+  }
+
+  // Plate Calculator (#5): welche Scheiben PRO SEITE ergeben das Zielgewicht?
+  // Alle Werte in derselben Einheit (Anzeige-Einheit). Greedy über die
+  // verfügbaren Scheiben, absteigend. Gibt zurück:
+  //   { perSide: [Zahlen], achievable: boolean, remainder: Rest, perSideWeight }
+  // Nicht exakt erreichbar -> achievable=false + Restgewicht, das fehlt/zu viel ist.
+  function platesPerSide(target, barWeight, availablePlates) {
+    target = toNum(target, 0);
+    barWeight = toNum(barWeight, 0);
+    var plates = (availablePlates || []).slice().filter(function (p) { return p > 0; })
+      .sort(function (a, b) { return b - a; });
+    if (target <= 0 || target < barWeight) {
+      return { perSide: [], achievable: target === barWeight, remainder: Math.max(0, (barWeight - target)) / 2, perSideWeight: 0 };
+    }
+    var perSideTotal = (target - barWeight) / 2;
+    var remaining = perSideTotal;
+    var chosen = [];
+    // Kleinste Scheibe bestimmt die Rundungstoleranz.
+    var eps = plates.length ? plates[plates.length - 1] / 1000 : 0.001;
+    plates.forEach(function (p) {
+      while (remaining + eps >= p) { chosen.push(p); remaining -= p; }
+    });
+    var achievable = remaining <= eps;
+    return {
+      perSide: chosen,
+      achievable: achievable,
+      remainder: Math.round(remaining * 100) / 100,
+      perSideWeight: Math.round((perSideTotal - remaining) * 100) / 100,
+    };
+  }
+
+  // Standard-Scheibensatz je Einheit (pro Scheibe, eine Seite).
+  function defaultPlates(unit) {
+    return unit === "lb"
+      ? [45, 35, 25, 10, 5, 2.5]
+      : [25, 20, 15, 10, 5, 2.5, 1.25];
+  }
+
+  // Scheibenrechner-Dialog (#5): zeigt Scheiben pro Seite für ein Zielgewicht
+  // (in Anzeige-Einheit), mit Eingabefeld zum Anpassen. Stange aus Einstellungen.
+  function showPlateCalculator(initialDisplayWeight) {
+    var ov = els.modalOverlay;
+    var unit = unitLabel();
+    var bar = kgToDisplay(state.settings.barWeight); // Stange in Anzeige-Einheit
+    $("modal-title").textContent = "Scheibenrechner";
+    $("modal-message").textContent = "Scheiben pro Seite (Stange " + bar + " " + unit + "). Gewicht anpassbar.";
+    $("modal-input").hidden = true;
+    var actions = $("modal-actions");
+    actions.innerHTML = "";
+
+    var box = document.createElement("div");
+    box.className = "plate-calc";
+    box.innerHTML =
+      '<div class="plate-calc-input"><label>Zielgewicht (' + unit + ') ' +
+        '<input type="number" id="pc-weight" min="0" step="0.5" value="' + (initialDisplayWeight || "") + '"></label></div>' +
+      '<div id="pc-result" class="plate-calc-result"></div>';
+    $("modal-message").insertAdjacentElement("afterend", box);
+
+    function renderResult() {
+      var target = toNum($("pc-weight").value, 0);
+      var res = platesPerSide(target, bar, defaultPlates(unit));
+      var out = "";
+      if (target <= 0) {
+        out = '<p class="muted">Gib ein Zielgewicht ein.</p>';
+      } else if (target < bar) {
+        out = '<p class="muted">Zielgewicht ist kleiner als die Stange (' + bar + " " + unit + ").</p>";
+      } else if (!res.perSide.length) {
+        out = '<p class="muted">Nur die Stange (' + bar + " " + unit + ") — keine Scheiben.</p>";
+      } else {
+        // Scheiben pro Seite gruppieren (z. B. „2× 20, 1× 5“).
+        var counts = {};
+        res.perSide.forEach(function (p) { counts[p] = (counts[p] || 0) + 1; });
+        var chips = Object.keys(counts).map(Number).sort(function (a, b) { return b - a; })
+          .map(function (p) { return '<span class="plate-chip">' + counts[p] + "× " + p + "</span>"; }).join("");
+        out = '<div class="plate-chips">' + chips + "</div>" +
+          '<p class="muted">pro Seite — ergibt ' + (bar + res.perSideWeight * 2) + " " + unit + " gesamt.</p>";
+        if (!res.achievable) {
+          out += '<p class="plate-warn">Mit dem Standard-Scheibensatz nicht exakt — es fehlen ' +
+            res.remainder + " " + unit + " pro Seite.</p>";
+        }
+      }
+      $("pc-result").innerHTML = out;
+    }
+
+    function cleanup() { if (box.parentNode) box.parentNode.removeChild(box); ov.hidden = true; }
+    var close = document.createElement("button");
+    close.className = "primary-btn"; close.textContent = "Schließen";
+    close.addEventListener("click", cleanup);
+    actions.appendChild(close);
+
+    box.querySelector("#pc-weight").addEventListener("input", renderResult);
+    ov.hidden = false;
+    renderResult();
+    box.querySelector("#pc-weight").focus();
   }
 
   /* ================= 4. UI-Grundgerüst ================= */
@@ -695,8 +792,9 @@
       var rows = en.sets.map(function (st, i) {
         return '<tr' + (st.type === "warmup" ? ' class="row-warmup"' : (st.type === "drop" ? ' class="row-drop"' : '')) + '>' +
           '<td><button class="set-type-btn type-' + st.type + '" data-set="' + i + '" data-act="type" title="Satztyp (Arbeit/Aufwärmen/Drop)" aria-label="Satztyp Satz ' + (i + 1) + '">' + setTypeShort(st.type) + '</button></td>' +
-          '<td><input class="set-weight" type="number" inputmode="decimal" min="0" step="0.5" value="' +
-            (st.weight ? kgToDisplay(st.weight) : "") + '" data-set="' + i + '" data-field="weight" aria-label="Gewicht Satz ' + (i + 1) + '" /></td>' +
+          '<td class="set-weight-cell"><input class="set-weight" type="number" inputmode="decimal" min="0" step="0.5" value="' +
+            (st.weight ? kgToDisplay(st.weight) : "") + '" data-set="' + i + '" data-field="weight" aria-label="Gewicht Satz ' + (i + 1) + '" />' +
+            '<button class="plate-btn" data-set="' + i + '" data-act="plates" title="Scheibenrechner" aria-label="Scheibenrechner Satz ' + (i + 1) + '">🔩</button></td>' +
           '<td><input class="set-reps" type="number" inputmode="numeric" min="0" step="1" value="' +
             (st.reps || "") + '" data-set="' + i + '" data-field="reps" aria-label="Wiederholungen Satz ' + (i + 1) + '" /></td>' +
           '<td><input class="set-rpe" type="number" inputmode="decimal" min="6" max="10" step="0.5" placeholder="–" value="' +
@@ -735,6 +833,13 @@
       });
       card.querySelectorAll('[data-act="type"]').forEach(function (btn) {
         btn.addEventListener("click", function () { cycleSetType(entryIdx, Number(btn.getAttribute("data-set"))); });
+      });
+      card.querySelectorAll('[data-act="plates"]').forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var si = Number(btn.getAttribute("data-set"));
+          var set = state.active.entries[entryIdx].sets[si];
+          showPlateCalculator(kgToDisplay(set.weight));
+        });
       });
       card.querySelectorAll(".set-done-btn").forEach(function (btn) {
         btn.addEventListener("click", function () { toggleSetDone(entryIdx, Number(btn.getAttribute("data-set"))); });
@@ -1588,12 +1693,16 @@
   function fillSettings() {
     els.unitSelect.value = state.settings.unit;
     els.defaultRest.value = state.settings.defaultRest;
+    els.barWeight.value = kgToDisplay(state.settings.barWeight);
     els.soundOn.checked = state.settings.sound;
   }
   function saveTrainingSettings(e) {
     e.preventDefault();
+    // Einheit zuerst lesen, dann Stangengewicht in der passenden Einheit interpretieren.
     state.settings.unit = els.unitSelect.value === "lb" ? "lb" : "kg";
     state.settings.defaultRest = clampInt(els.defaultRest.value, 0, 900, 90);
+    var barKg = displayToKg(els.barWeight.value);
+    if (barKg > 0 && barKg <= 100) state.settings.barWeight = barKg;
     state.settings.sound = els.soundOn.checked;
     saveState();
     fillSettings();
@@ -1685,7 +1794,7 @@
       "exerciseSearch:exercise-search", "exercisesList:exercises-list",
       "historySummary:history-summary", "historyList:history-list",
       "statsChips:stats-chips", "volumeChart:volume-chart", "prExercise:pr-exercise", "prDetail:pr-detail", "est1rmChart:est1rm-chart",
-      "trainingSettingsForm:training-settings-form", "unitSelect:unit-select", "defaultRest:default-rest", "soundOn:sound-on",
+      "trainingSettingsForm:training-settings-form", "unitSelect:unit-select", "defaultRest:default-rest", "barWeight:bar-weight", "soundOn:sound-on",
       "trainingSettingsStatus:training-settings-status",
       "exportBtn:export-btn", "importFile:import-file", "dataStatus:data-status", "resetBtn:reset-btn",
     ].forEach(function (spec) {
@@ -1824,6 +1933,7 @@
       normalizeTemplate: normalizeTemplate,
       workoutVolume: workoutVolume, estimate1RM: estimate1RM, exercisePRs: exercisePRs,
       est1RMSeries: est1RMSeries, restRemaining: restRemaining, normalizeRpe: normalizeRpe,
+      platesPerSide: platesPerSide, defaultPlates: defaultPlates,
       clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,
       MUSCLES: MUSCLES,
     };

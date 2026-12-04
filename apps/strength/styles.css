@@ -138,6 +138,25 @@ input:focus-visible, textarea:focus-visible, select:focus-visible, button:focus-
 /* „Letztes Mal“-Zeile (#1) */
 .we-lasttime { color: var(--muted); font-size: 0.82rem; margin-bottom: 8px; }
 
+/* Plate-Button (#5) neben dem Gewichtsfeld */
+.set-weight-cell { white-space: nowrap; }
+.plate-btn {
+  background: none; border: none; cursor: pointer; font-size: 0.95rem;
+  padding: 0 2px; margin-left: 2px; opacity: 0.65;
+}
+.plate-btn:hover { opacity: 1; }
+
+/* Scheibenrechner-Dialog */
+.plate-calc { margin-bottom: 16px; }
+.plate-calc-input label { display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; font-weight: 600; margin-bottom: 12px; }
+.plate-calc-input input { width: 140px; }
+.plate-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 6px; }
+.plate-chip {
+  background: var(--accent); color: #fff; border-radius: 999px; padding: 6px 14px;
+  font-weight: 700; font-variant-numeric: tabular-nums;
+}
+.plate-warn { color: var(--warn); font-size: 0.85rem; margin-top: 4px; }
+
 /* Satztyp-Button (#2): A=Arbeit, W=Aufwärmen, D=Drop */
 .set-type-btn {
   width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--border);

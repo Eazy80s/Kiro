@@ -218,6 +218,34 @@ eq(mTpl.templates[0].items[0].targetWeight, 60, "migrate: Ziel-Gewicht erhalten"
 const mNoTpl = app.migrate({ exercises: [] });
 eq(mNoTpl.templates, [], "migrate: alte Daten ohne templates -> leeres Array");
 
+/* ---- Häppchen B: Plate Calculator ---- */
+const kgPlates = app.defaultPlates("kg");
+
+const p1 = app.platesPerSide(100, 20, kgPlates);
+eq(p1.perSide, [25, 15], "Plates: 100kg/20er-Stange = 25+15 pro Seite");
+eq(p1.achievable, true, "Plates: 100kg exakt erreichbar");
+
+eq(app.platesPerSide(60, 20, kgPlates).perSide, [20], "Plates: 60kg = 20 pro Seite");
+
+const pBar = app.platesPerSide(20, 20, kgPlates);
+eq(pBar.perSide, [], "Plates: nur Stange => keine Scheiben");
+eq(pBar.achievable, true, "Plates: exakt Stange ist erreichbar");
+
+eq(app.platesPerSide(15, 20, kgPlates).achievable, false, "Plates: unter Stange nicht erreichbar");
+
+const p101 = app.platesPerSide(101, 20, kgPlates);
+eq(p101.achievable, false, "Plates: 101kg mit Standardscheiben nicht exakt");
+ok(p101.remainder > 0, "Plates: Restgewicht pro Seite > 0");
+
+eq(app.platesPerSide(140, 20, kgPlates).perSide, [25, 25, 10], "Plates: 140kg = 25+25+10 pro Seite");
+
+ok(app.defaultPlates("lb").indexOf(45) === 0, "Plates: lb-Satz beginnt mit 45");
+
+// migrate: Stangengewicht Default & Klemmung.
+eq(app.migrate({ exercises: [] }).settings.barWeight, 20, "migrate: Default-Stange 20kg");
+eq(app.migrate({ exercises: [], settings: { barWeight: 0 } }).settings.barWeight, 20, "migrate: ungueltige Stange -> 20");
+eq(app.migrate({ exercises: [], settings: { barWeight: 15 } }).settings.barWeight, 15, "migrate: Stange 15kg erhalten");
+
 /* ---- Ergebnis ---- */
 console.log(`\nKrafttraining-Tests: ${passed} ok, ${failed} fehlgeschlagen`);
 process.exit(failed ? 1 : 0);

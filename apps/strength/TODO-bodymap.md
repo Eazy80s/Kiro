@@ -1,68 +1,45 @@
-# Offene Aufgabe: Realistische Körpergrafik (Krafttraining-App)
+# Körpergrafik (Krafttraining-App) — ERLEDIGT
 
-Übergabe-Notiz für eine neue Sitzung. Betrifft **nur** die App `apps/strength/`
-im Multi-App-Hub. Der **Studien-Tracker (`apps/study/`, `apps/shared/`) bleibt
-unangetastet** (wird in einer anderen Sitzung bearbeitet).
+Betrifft **nur** die App `apps/strength/`. Der Studien-Tracker
+(`apps/study/`, `apps/shared/`) bleibt unangetastet.
 
 ## Arbeitsweise (vom Nutzer vorgegeben)
 - **Bug-Fixes:** direkt umsetzen, keine Rückfrage.
-- **Neue Features / UI-Umbauten:** erst besprechen (Ansatz/Optionen/Grenzen/Trade-offs
-  ehrlich), Freigabe abwarten, dann umsetzen. Iterativ: erst eine Version bauen,
-  dann Feedback.
+- **Neue Features / UI-Umbauten:** erst besprechen, Freigabe abwarten, dann
+  umsetzen; iterativ (erst eine Version, dann Feedback).
 - **Git:** direkt committen und auf `main` pushen/mergen (kein PR-Review nötig),
   sofern nichts anderes gesagt. Vor dem Commit prüfen, dass `apps/study` &
   `apps/shared` unberührt sind. Service-Worker-Cache `apps/strength/sw.js` bei
-  jedem Release hochzählen (zuletzt `strength-v16`). Tests: `node tests/strength.test.mjs`
-  (bzw. `npm run test:all`) müssen grün bleiben.
+  jedem Release hochzählen. Tests (`npm run test:all`) müssen grün bleiben.
 
-## Stand
-- Aktueller `main`-Commit: realistischerer, zusammenhängender Körper-Umriss +
-  **einzeln einfärbbare Teilbereiche** (Schritt 1 + 2 bereits erledigt & gemergt).
-- Datenmodell: Übungen haben optionale `subRegions`; Körpergrafik färbt die
-  Teilbereiche einzeln (z. B. Leg Day zeigt, ob Hamstrings/Waden ausgelassen
-  wurden). Reine Logik: `subRegionsOf`, `normalizeSubRegions`, `workoutSubRegions`,
-  `SUBREGIONS` (in `apps/strength/app.js`, per `module.exports` getestet).
-- Körper-SVG wird in `app.js` gezeichnet: `bodySvg(label, regions, cls, titleOf)`
-  plus `bodyFrontSvg` / `bodyBackSvg`; genutzt von `renderBodyMap` (Volumen-
-  Heatmap), `renderRegenMap` (3-Tage-Regeneration) und `renderFocusBody`
-  (Abschluss-Screen). Farbklassen in `styles.css`: `.bm-base`, `.bm-region`,
-  `.bm-region.on`/`level-1..4`/`regen-fresh`/`regen-recovering`.
+## Stand — anatomische Körpergrafik integriert (Option A)
+Die früher selbstgezeichnete, schematische Körpergrafik wurde durch ein
+realistisches, anatomisches Muskeldiagramm ersetzt:
 
-## Offene Entscheidung (NOCH NICHT umgesetzt)
-Der Nutzer wünscht eine **realistischere, anatomische** Körpergrafik (wie ein
-echtes Muskeldiagramm). Quelle ist geprüft und geeignet:
+- **Asset-Datei `apps/strength/bodymap.js`** enthält die Vektor-Pfaddaten
+  (Vorder- + Rückansicht, viewBox `0 0 1024 1536`) aus **Jsplice/MuscleMap**
+  (MIT). Koordinaten auf 1 Nachkommastelle gerundet (~130 KB roh, ~50 KB gzip).
+  Generiert aus `male-front.ts` / `male-back.ts` durch sauberes JS-Eval (keine
+  Regex-Heuristik). Eingebunden in `index.html` VOR `app.js`.
+- **Lizenz/Attribution:** `apps/strength/BODYMAP_LICENSE.md` (MIT + Quelle).
+- **Render-Logik in `app.js`:** `bodySvg(view, label, cls, titleOf)` zeichnet
+  Silhouette (`bm-base`) + einzeln einfärbbare Muskelflächen. `BM_ID_MAP` bildet
+  die MuscleMap-IDs (ohne `_LEFT`/`_RIGHT`) auf unser Modell `{muscle, sub}` ab.
+  `bodyFrontSvg` / `bodyBackSvg` unverändert im Aufruf-Kontrakt — `renderBodyMap`,
+  `renderRegenMap`, `renderFocusBody` funktionieren ohne Änderung weiter.
+- **Mapping:** CHEST→Brust, LATISSIMUS→Lat, TRAPEZIUS/RHOMBOID→Oberer Rücken,
+  LOWER_BACK→Unterer Rücken, SHOULDER_FRONT/SIDE/REAR→vordere/seitliche/hintere
+  Schulter, BICEPS→Bizeps, TRICEPS→Trizeps, FOREARM→Unterarm, CORE/OBLIQUE→Bauch,
+  GLUTEUS→Gesäß, QUADRICEPS→Quadrizeps, HAMSTRINGS→Hamstring, CALVES→Waden,
+  ADDUCTOR/ABDUCTOR→ignoriert.
 
-- **Jsplice/MuscleMap** (github.com/Jsplice/MuscleMap) — **MIT-Lizenz** (Code UND
-  SVG-Muskelpfade; `ASSET_PROVENANCE.md` + `LICENSE` bestätigt). Nur die
-  **Vektor-Pfaddaten** verwenden, NICHT den React/TS-Code; die KI-generierten
-  „photoreal“ Hintergrundfotos weglassen.
-- Dateien: `packages/assets/src/male-front.ts` und `male-back.ts`. Jede enthält
-  `OUTLINE` (Silhouette) + `muscles[]` mit `{ group, side, d, id }`. viewBox
-  `0 0 1024 1536`. LEFT **und** RIGHT sind bereits enthalten (kein Spiegeln nötig).
-- **Mapping MuscleMap-Gruppe → unsere Teilbereiche:**
-  CHEST→Brust(oben/unten), LATS→Lat, TRAPEZIUS/RHOMBOIDS→Oberer Rücken,
-  BACK_LOWER→Unterer Rücken, SHOULDERS_FRONT/SIDE/REAR→vordere/seitliche/hintere
-  Schulter, BICEPS→Bizeps, TRICEPS→Trizeps, FOREARMS→Unterarm, CORE/OBLIQUES→Bauch,
-  GLUTES→Gesäß, QUADS→Quadrizeps, HAMSTRINGS→Hamstring, CALVES→Waden,
-  ADDUCTORS/ABDUCTORS→ignorieren.
+### Bekannte Vereinfachung
+MuscleMap hat nur EINE Brustfläche je Seite (keine Trennung obere/untere Brust).
+Sie wird als Teilbereich „Obere Brust" gezeichnet; im Abschluss-Screen leuchtet
+die Brust, sobald obere ODER untere Brust trainiert wurde (siehe `renderFocusBody`).
 
-### Zu klären / zu beachten
-1. **Größe:** Die Pfaddaten sind groß (~110 KB für beide Ansichten) → `app.js`
-   würde spürbar wachsen. Besser als eigene Datei `apps/strength/bodymap.js`
-   ablegen und einbinden. Nutzer muss die Größenzunahme bestätigen.
-2. **Lizenz:** MIT-Hinweis + Quellenangabe (Jsplice/MuscleMap) im Repo ablegen
-   (z. B. in `apps/strength/` als `BODYMAP_LICENSE` oder README-Abschnitt).
-3. **Parsing:** Die `.ts`-Objektliterale SAUBER parsen (echtes JS-Eval nach
-   Entfernen der TS-Typen), NICHT per grobem Regex — ein schneller Regex-Versuch
-   hat fälschlich die `id` statt der `d`-Pfaddaten gegriffen.
-4. **Visuelle Prüfung ist eingeschränkt:** Der Headless-Browser erreicht in der
-   Sandbox KEINEN localhost. Vorschau nur über `data:`-URL-Screenshot möglich;
-   große SVGs sprengen aber das Argument-Limit. Pfade daher für die Vorschau
-   verkleinern (Koordinaten skalieren/runden) oder Ansichten einzeln prüfen.
-5. **Alternative bleibt offen:** Falls zu aufwändig/zu groß, beim aktuellen,
-   leichten selbstgezeichneten Körper (Stand `main`) bleiben.
-
-## Nächster konkreter Schritt
-Mit dem Nutzer bestätigen: **MuscleMap voll integrieren** (eigene Asset-Datei,
-MIT-Attribution, Mapping oben, Ergebnis per Screenshot verifizieren) **oder**
-beim aktuellen Körper bleiben. Erst danach implementieren.
+## Abgeschlossen
+- `sw.js`-Cache auf `strength-v17` erhöht, `bodymap.js` in die Asset-Liste.
+- CSS (`styles.css`) an die neue viewBox angepasst (`stroke-width`, Label-Größe).
+- `npm run test:all` grün; SVG-Erzeugung per Screenshot visuell verifiziert
+  (Volumen-Heatmap + Regeneration, Vorder-/Rückansicht korrekt eingefärbt).

@@ -1,11 +1,12 @@
 /* Simple offline cache for the Krafttraining PWA. Bump CACHE on each release. */
-const CACHE = "strength-v16";
+const CACHE = "strength-v17";
 
 // Eigene Assets (same-origin) — werden beim Install vorab gecacht.
 // supabase-config.js liegt im geteilten Ordner (../shared).
 const ASSETS = [
   "index.html",
   "styles.css",
+  "bodymap.js",
   "app.js",
   "../shared/supabase-config.js",
   "manifest.webmanifest",

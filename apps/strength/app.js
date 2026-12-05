@@ -2007,8 +2007,18 @@
     if (!wrap || !state.active) return;
     // Feinere Teilbereiche DIESES Trainings (Schritt 2): nur trainierte Teile leuchten.
     var subs = workoutSubRegions(state.active, state.exercises);
-    function cls(m, sub) { return "bm-region" + (sub && subs[sub] ? " regen-fresh" : ""); }
-    function titleOf(m, sub) { return sub + (sub && subs[sub] ? ": trainiert" : ""); }
+    // Brust wird in der Grafik als eine Fläche ("Obere Brust") gezeichnet; sie
+    // soll leuchten, sobald obere ODER untere Brust trainiert wurde.
+    function subActive(sub) {
+      if (!sub) return false;
+      if (sub === "Obere Brust") return subs["Obere Brust"] || subs["Untere Brust"];
+      return subs[sub];
+    }
+    function cls(m, sub) { return "bm-region" + (subActive(sub) ? " regen-fresh" : ""); }
+    function titleOf(m, sub) {
+      var label = (sub === "Obere Brust") ? "Brust" : sub;
+      return label + (subActive(sub) ? ": trainiert" : "");
+    }
     var names = Object.keys(subs);
     wrap.innerHTML =
       '<div class="body-figs">' + bodyFrontSvg(cls, titleOf) + bodyBackSvg(cls, titleOf) + '</div>' +
@@ -2043,61 +2053,64 @@
         : '<p class="muted">Noch keine kürzlich trainierte Muskelgruppe — leg los!</p>');
   }
 
-  // Geschwungener, symmetrischer Körperumriss (absolute Koordinaten, um x=80
-  // gespiegelt). viewBox 160×340. (Visuell per Screenshot verifiziert.)
-  var BODY_OUTLINE = "M80 52 L88 54 L104 60 L112 74 L110 104 L106 140 L98 140 " +
-    "L100 108 L96 80 L92 110 L98 150 L100 176 L96 244 L93 308 L84 312 L84 176 " +
-    "L80 176 L76 176 L76 312 L67 308 L64 244 L60 176 L62 150 L68 110 L64 80 " +
-    "L60 108 L62 140 L54 140 L50 104 L48 74 L56 60 L72 54 Z";
+  // Anatomische Körpergrafik auf Basis der MuscleMap-Vektordaten (BODYMAP aus
+  // bodymap.js, Quelle Jsplice/MuscleMap, MIT — siehe BODYMAP_LICENSE.md).
+  // Mapping der MuscleMap-Flächen-IDs (ohne _LEFT/_RIGHT) auf unser Modell
+  //   { muscle: Muskelgruppe, sub: Teilbereich }.
+  // Besonderheit Brust: MuscleMap hat nur EINE Brustfläche je Seite (CHEST),
+  // keine Trennung obere/untere Brust. Wir zeichnen sie als Teilbereich
+  // "Obere Brust"; die Render-Funktionen färben "Brust" ohnehin als Gruppe
+  // (Volumen/Regeneration), und im Abschluss-Screen leuchtet die Brust, sobald
+  // obere ODER untere Brust trainiert wurde (siehe bodySvg unten).
+  // ADDUCTOR/ABDUCTOR werden ignoriert (kein Eintrag -> nicht gezeichnet).
+  var BM_ID_MAP = {
+    CHEST: { muscle: "Brust", sub: "Obere Brust" },
+    LATISSIMUS: { muscle: "Rücken", sub: "Lat" },
+    TRAPEZIUS: { muscle: "Rücken", sub: "Oberer Rücken" },
+    RHOMBOID: { muscle: "Rücken", sub: "Oberer Rücken" },
+    LOWER_BACK: { muscle: "Rücken", sub: "Unterer Rücken" },
+    SHOULDER_FRONT: { muscle: "Schultern", sub: "Vordere Schulter" },
+    SHOULDER_SIDE: { muscle: "Schultern", sub: "Seitliche Schulter" },
+    SHOULDER_REAR: { muscle: "Schultern", sub: "Hintere Schulter" },
+    BICEPS: { muscle: "Arme", sub: "Bizeps" },
+    TRICEPS: { muscle: "Arme", sub: "Trizeps" },
+    FOREARM: { muscle: "Arme", sub: "Unterarm" },
+    CORE: { muscle: "Bauch", sub: "Bauch" },
+    OBLIQUE: { muscle: "Bauch", sub: "Bauch" },
+    GLUTEUS: { muscle: "Beine", sub: "Gesäß" },
+    QUADRICEPS: { muscle: "Beine", sub: "Quadrizeps" },
+    HAMSTRINGS: { muscle: "Beine", sub: "Hamstring" },
+    CALVES: { muscle: "Beine", sub: "Waden" },
+    // ADDUCTOR / ABDUCTOR: absichtlich nicht gemappt (ignoriert).
+  };
 
-  // Baut eine der beiden Ansichten. `regions`: Liste von
-  //   { muscle, sub, shapes:[svg-grundformen] }.
+  // MuscleMap-ID (z. B. "QUADRICEPS_LEFT") -> Basisname ohne Seitensuffix.
+  function bmBaseId(id) { return id.replace(/_(LEFT|RIGHT)$/, ""); }
+
+  // Baut eine Ansicht ("front"/"back") aus den BODYMAP-Daten.
   // cls(muscle, sub) + titleOf(muscle, sub) kommen von der jeweiligen Render-Fn.
-  function bodySvg(label, regions, cls, titleOf) {
-    var parts = '<svg class="body-svg" viewBox="0 0 160 340" role="img" aria-label="Körper ' + label + '">' +
-      '<text x="80" y="12" text-anchor="middle" class="bm-label">' + label + '</text>' +
-      '<circle cx="80" cy="34" r="15" class="bm-base"/>' +
-      '<path class="bm-base" d="' + BODY_OUTLINE + '"/>';
-    regions.forEach(function (rg) {
-      rg.shapes.forEach(function (s) {
-        var tag = s.split(" ")[0];
-        parts += '<' + s + ' class="' + cls(rg.muscle, rg.sub) + '"><title>' +
-          titleOf(rg.muscle, rg.sub) + '</title></' + tag + '>';
-      });
+  function bodySvg(view, label, cls, titleOf) {
+    var bm = (typeof BODYMAP !== "undefined") && BODYMAP[view];
+    if (!bm) return ""; // Daten fehlen -> leer (kein harter Fehler).
+    var parts = '<svg class="body-svg" viewBox="' + bm.viewBox +
+      '" role="img" aria-label="Körper ' + label + '">' +
+      '<text x="512" y="52" text-anchor="middle" class="bm-label">' + label + '</text>';
+    // Neutrale Silhouette (Grundform) hinter den Muskeln.
+    bm.outline.forEach(function (d) {
+      parts += '<path class="bm-base" d="' + d + '"/>';
+    });
+    // Muskelflächen einzeln einfärbbar.
+    bm.muscles.forEach(function (mu) {
+      var map = BM_ID_MAP[bmBaseId(mu.id)];
+      if (!map) return; // ignorierte Gruppe (z. B. Adduktoren).
+      parts += '<path class="' + cls(map.muscle, map.sub) + '" d="' + mu.d + '">' +
+        '<title>' + titleOf(map.muscle, map.sub) + '</title></path>';
     });
     return parts + '</svg>';
   }
 
-  // Vorderansicht: Teilbereiche einzeln adressierbar.
-  function bodyFrontSvg(cls, titleOf) {
-    return bodySvg("Vorne", [
-      // Schultern (vordere/seitliche vorne sichtbar) — hier als „Vordere Schulter“.
-      { muscle: "Schultern", sub: "Vordere Schulter", shapes: ['ellipse cx="64" cy="66" rx="9" ry="7"', 'ellipse cx="96" cy="66" rx="9" ry="7"'] },
-      { muscle: "Brust", sub: "Obere Brust", shapes: ['rect x="63" y="74" width="15" height="11" rx="5"', 'rect x="82" y="74" width="15" height="11" rx="5"'] },
-      { muscle: "Brust", sub: "Untere Brust", shapes: ['rect x="63" y="87" width="15" height="13" rx="5"', 'rect x="82" y="87" width="15" height="13" rx="5"'] },
-      { muscle: "Bauch", sub: "Bauch", shapes: ['rect x="68" y="104" width="24" height="18" rx="6"', 'rect x="68" y="123" width="24" height="18" rx="6"'] },
-      { muscle: "Arme", sub: "Bizeps", shapes: ['ellipse cx="54" cy="88" rx="6" ry="13"', 'ellipse cx="106" cy="88" rx="6" ry="13"'] },
-      { muscle: "Arme", sub: "Unterarm", shapes: ['rect x="50" y="108" width="10" height="30" rx="5"', 'rect x="100" y="108" width="10" height="30" rx="5"'] },
-      { muscle: "Beine", sub: "Quadrizeps", shapes: ['rect x="66" y="180" width="15" height="60" rx="7"', 'rect x="79" y="180" width="15" height="60" rx="7"'] },
-      // „Unterschenkel vorne“ — als Waden mitgezählt (Beine-Teil Waden).
-      { muscle: "Beine", sub: "Waden", shapes: ['rect x="67" y="244" width="13" height="60" rx="6"', 'rect x="80" y="244" width="13" height="60" rx="6"'] },
-    ], cls, titleOf);
-  }
-
-  // Rückansicht.
-  function bodyBackSvg(cls, titleOf) {
-    return bodySvg("Hinten", [
-      { muscle: "Schultern", sub: "Hintere Schulter", shapes: ['ellipse cx="64" cy="66" rx="9" ry="7"', 'ellipse cx="96" cy="66" rx="9" ry="7"'] },
-      { muscle: "Rücken", sub: "Oberer Rücken", shapes: ['rect x="68" y="74" width="24" height="16" rx="6"'] },
-      { muscle: "Rücken", sub: "Lat", shapes: ['rect x="63" y="76" width="15" height="40" rx="7"', 'rect x="82" y="76" width="15" height="40" rx="7"'] },
-      { muscle: "Rücken", sub: "Unterer Rücken", shapes: ['rect x="68" y="116" width="24" height="24" rx="7"'] },
-      { muscle: "Arme", sub: "Trizeps", shapes: ['ellipse cx="54" cy="88" rx="6" ry="13"', 'ellipse cx="106" cy="88" rx="6" ry="13"'] },
-      { muscle: "Arme", sub: "Unterarm", shapes: ['rect x="50" y="108" width="10" height="30" rx="5"', 'rect x="100" y="108" width="10" height="30" rx="5"'] },
-      { muscle: "Beine", sub: "Gesäß", shapes: ['ellipse cx="73" cy="176" rx="9" ry="8"', 'ellipse cx="87" cy="176" rx="9" ry="8"'] },
-      { muscle: "Beine", sub: "Hamstring", shapes: ['rect x="66" y="186" width="15" height="54" rx="7"', 'rect x="79" y="186" width="15" height="54" rx="7"'] },
-      { muscle: "Beine", sub: "Waden", shapes: ['rect x="67" y="244" width="13" height="60" rx="6"', 'rect x="80" y="244" width="13" height="60" rx="6"'] },
-    ], cls, titleOf);
-  }
+  function bodyFrontSvg(cls, titleOf) { return bodySvg("front", "Vorne", cls, titleOf); }
+  function bodyBackSvg(cls, titleOf) { return bodySvg("back", "Hinten", cls, titleOf); }
 
   // Jahres-Heatmap: letzte 52 Wochen, Zelle = Trainingsvolumen des Tages.
   function renderTrainingHeatmap() {
@@ -2717,6 +2730,8 @@
       syncDecision: syncDecision, stateHasData: stateHasData,
       clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,
       MUSCLES: MUSCLES, EQUIPMENT: EQUIPMENT,
+      // Körpergrafik (MuscleMap): zum Testen der SVG-Erzeugung.
+      bodyFrontSvg: bodyFrontSvg, bodyBackSvg: bodyBackSvg, BM_ID_MAP: BM_ID_MAP,
     };
   }
 })();

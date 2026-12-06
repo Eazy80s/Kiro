@@ -463,6 +463,41 @@
     return set;
   }
 
+  // Abgedeckte TEILBEREICHE einer Vorlage (für die Körpergrafik je Vorlagen-Karte).
+  // Jede Übung in der Vorlage zählt (keine Satz-Ausführung nötig): hat sie
+  // Teilbereiche, zählen genau diese; sonst alle Teilbereiche ihrer Muskelgruppe.
+  // Gibt ein Set { teilbereich: true } zurück. Reine Logik, testbar.
+  function templateSubRegions(tpl, exercises) {
+    var exById = {};
+    (exercises || []).forEach(function (e) { exById[e.id] = e; });
+    var set = {};
+    if (tpl && Array.isArray(tpl.items)) {
+      tpl.items.forEach(function (it) {
+        var ex = exById[it.exerciseId];
+        if (!ex) return;
+        var subs = (ex.subRegions && ex.subRegions.length) ? ex.subRegions : subRegionsOf(ex.muscle);
+        subs.forEach(function (s) { set[s] = true; });
+      });
+    }
+    return set;
+  }
+
+  // Abgedeckte MUSKELGRUPPEN einer Vorlage (für die Textzeile „Abgedeckt: …“).
+  // Reihenfolge wie in MUSCLES; „Ganzkörper“/„Sonstige“ werden eigenständig
+  // gelistet (sie haben keine Teilbereiche). Reine Logik, testbar.
+  function templateMuscles(tpl, exercises) {
+    var exById = {};
+    (exercises || []).forEach(function (e) { exById[e.id] = e; });
+    var seen = {};
+    if (tpl && Array.isArray(tpl.items)) {
+      tpl.items.forEach(function (it) {
+        var ex = exById[it.exerciseId];
+        if (ex) seen[ex.muscle || "Sonstige"] = true;
+      });
+    }
+    return MUSCLES.filter(function (m) { return seen[m]; });
+  }
+
   // ISO-Datum vor n Tagen ab heute (lokal).
   function isoDaysAgo(n, fromIso) {
     var base = fromIso ? new Date(fromIso + "T00:00:00") : new Date();
@@ -1535,6 +1570,7 @@
           '</div>' +
         '</div>' +
         '<div class="tpl-items">' + itemsHtml + '</div>' +
+        templateCoverageHtml(tpl) +
         '<div class="tpl-add-row">' +
           '<select class="tpl-add-select" aria-label="Übung zur Vorlage hinzufügen"></select>' +
           '<button class="secondary-btn tpl-add-btn">+ Übung</button>' +
@@ -1567,6 +1603,37 @@
     if (it.targetReps > 0) parts.push("Ziel " + it.targetReps + " Wdh.");
     if (it.targetWeight > 0) parts.push(kgToDisplay(it.targetWeight) + " " + unitLabel());
     return parts.join(" · ");
+  }
+
+  // Körpergrafik je Vorlagen-Karte: zeigt, welche Muskelgruppen die Vorlage
+  // abdeckt. Abgedeckte Teilbereiche leuchten (binär). „Ganzkörper“ in der
+  // Vorlage färbt alle Flächen. Ohne Übung: Hinweis statt Grafik.
+  function templateCoverageHtml(tpl) {
+    if (!tpl.items.length) return "";
+    var subs = templateSubRegions(tpl, state.exercises);
+    var muscles = templateMuscles(tpl, state.exercises);
+    var wholeBody = muscles.indexOf("Ganzkörper") !== -1;
+    // Brust wird als eine Fläche („Obere Brust“) gezeichnet; sie leuchtet,
+    // sobald obere ODER untere Brust abgedeckt ist (wie im Abschluss-Screen).
+    function subActive(sub) {
+      if (wholeBody) return true;
+      if (!sub) return false;
+      if (sub === "Obere Brust") return subs["Obere Brust"] || subs["Untere Brust"];
+      return subs[sub];
+    }
+    function cls(m, sub) { return "bm-region" + (subActive(sub) ? " on" : ""); }
+    function titleOf(m, sub) {
+      var label = (sub === "Obere Brust") ? "Brust" : sub;
+      return label + (subActive(sub) ? ": abgedeckt" : "");
+    }
+    // Textzeile: abgedeckte Muskelgruppen (Reihenfolge wie MUSCLES).
+    var coverLabel = muscles.length
+      ? '<div class="tpl-coverage-label">Abgedeckt: ' + escapeHtml(muscles.join(", ")) + '</div>'
+      : "";
+    return '<div class="tpl-coverage">' +
+      '<div class="body-figs">' + bodyFrontSvg(cls, titleOf) + bodyBackSvg(cls, titleOf) + '</div>' +
+      coverLabel +
+      '</div>';
   }
 
   function addTemplate(name) {
@@ -2727,6 +2794,7 @@
       volumeByMuscle: volumeByMuscle,
       muscleRecency: muscleRecency, workoutMuscles: workoutMuscles, daysBetweenIso: daysBetweenIso,
       workoutSubRegions: workoutSubRegions, normalizeSubRegions: normalizeSubRegions, subRegionsOf: subRegionsOf, SUBREGIONS: SUBREGIONS,
+      templateSubRegions: templateSubRegions, templateMuscles: templateMuscles,
       syncDecision: syncDecision, stateHasData: stateHasData,
       clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,
       MUSCLES: MUSCLES, EQUIPMENT: EQUIPMENT,

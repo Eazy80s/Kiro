@@ -365,6 +365,15 @@ tr.row-warmup td input { font-style: italic; }
 .tpl-add-row { display: flex; gap: 8px; flex-wrap: wrap; }
 .tpl-add-row select { flex: 1 1 160px; }
 
+/* Abdeckungs-Grafik je Vorlage: kompakte Figuren + Textzeile. */
+.tpl-coverage { display: flex; flex-direction: column; align-items: center; gap: 6px;
+  margin: 2px 0 12px; padding: 12px; background: var(--surface-2); border-radius: 10px; }
+.tpl-coverage .body-figs { gap: 16px; }
+.tpl-coverage .body-svg { width: 104px; }
+.tpl-coverage-label { color: var(--muted); font-size: 0.82rem; text-align: center; overflow-wrap: anywhere; }
+/* Abgedeckte Muskelfläche (binär) — Akzentfarbe. */
+.bm-region.on { fill: var(--accent); }
+
 /* Ziel-Editor im Modal */
 .target-fields { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
 .target-fields label { display: flex; flex-direction: column; gap: 4px; font-size: 0.82rem; font-weight: 600; flex: 1 1 90px; }

@@ -105,6 +105,44 @@
         <button type="submit" class="primary-btn">Vorlage anlegen</button>
       </form>
 
+      <button type="button" id="plan-generate-btn" class="secondary-btn plan-open-btn">🪄 Plan automatisch erstellen</button>
+
+      <!-- Plan-Generator (klappt auf) -->
+      <div id="plan-panel" class="plan-panel" hidden>
+        <h3>Trainingsplan automatisch erstellen</h3>
+        <p class="muted">Aus deinen Angaben werden Vorlagen erzeugt (eine je Trainingstag), sodass über die Woche alle Muskelgruppen abgedeckt sind. Es werden nur Übungen aus deiner Bibliothek verwendet.</p>
+
+        <div class="plan-field">
+          <span class="plan-label">Verfügbares Equipment</span>
+          <div id="plan-equipment" class="plan-equip-chips"></div>
+        </div>
+
+        <div class="plan-row">
+          <label class="plan-field">Tage pro Woche
+            <select id="plan-days"></select>
+          </label>
+          <label class="plan-field">Split
+            <select id="plan-split"></select>
+          </label>
+          <label class="plan-field">Fokus
+            <select id="plan-focus">
+              <option value="hypertrophy">Muskelaufbau (3–12 Wdh.)</option>
+              <option value="strength">Kraft (5×5)</option>
+            </select>
+          </label>
+          <label class="plan-field">Übungen pro Tag
+            <select id="plan-perday"></select>
+          </label>
+        </div>
+
+        <div id="plan-preview" class="plan-preview"></div>
+
+        <div class="plan-actions">
+          <button type="button" id="plan-create-btn" class="primary-btn">Plan als Vorlagen anlegen</button>
+          <button type="button" id="plan-cancel-btn" class="secondary-btn">Abbrechen</button>
+        </div>
+      </div>
+
       <div id="templates-list" class="templates-list"></div>
     </section>
 

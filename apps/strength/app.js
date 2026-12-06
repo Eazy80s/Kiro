@@ -137,6 +137,63 @@
     ["Kettlebell Swing", "Ganzkörper", "Sonstige", []],
     ["Thruster", "Ganzkörper", "Langhantel", []],
     ["Burpees", "Ganzkörper", "Körpergewicht", []],
+
+    /* ---- Erweiterung: mehr Auswahl je Equipment/Muskelgruppe (für den
+       automatischen Plan-Generator; jede große Gruppe soll mit jedem gängigen
+       Equipment abgedeckt werden können). ---- */
+    // Brust
+    ["Schrägbank-Fliegende (Kurzhantel)", "Brust", "Kurzhantel", ["Obere Brust"]],
+    ["Schrägbankdrücken (Maschine)", "Brust", "Maschine", ["Obere Brust"]],
+    ["Kabel-Fliegende (tief, oben)", "Brust", "Kabel", ["Obere Brust"]],
+    ["Kabel-Fliegende (hoch, unten)", "Brust", "Kabel", ["Untere Brust"]],
+    ["Schrägliegestütze (Füße erhöht)", "Brust", "Körpergewicht", ["Obere Brust"]],
+    ["Enge Liegestütze", "Brust", "Körpergewicht", []],
+    // Rücken
+    ["Kurzhantel-Kreuzheben", "Rücken", "Kurzhantel", ["Unterer Rücken", "Oberer Rücken"]],
+    ["Kurzhantel-Überzüge", "Rücken", "Kurzhantel", ["Lat"]],
+    ["Latzug (eng, Untergriff)", "Rücken", "Kabel", ["Lat"]],
+    ["Face Pulls (Rücken)", "Rücken", "Kabel", ["Oberer Rücken"]],
+    ["Assistierter Klimmzug (Maschine)", "Rücken", "Maschine", ["Lat"]],
+    ["Reverse Snow Angels", "Rücken", "Körpergewicht", ["Oberer Rücken"]],
+    ["Superman", "Rücken", "Körpergewicht", ["Unterer Rücken"]],
+    ["Invertiertes Rudern", "Rücken", "Körpergewicht", ["Oberer Rücken", "Lat"]],
+    // Beine
+    ["Kurzhantel-Kniebeuge", "Beine", "Kurzhantel", ["Quadrizeps", "Gesäß"]],
+    ["Rumänisches KH-Kreuzheben", "Beine", "Kurzhantel", ["Hamstring", "Gesäß"]],
+    ["Wadenheben (sitzend, Maschine)", "Beine", "Maschine", ["Waden"]],
+    ["Wadenheben (Körpergewicht)", "Beine", "Körpergewicht", ["Waden"]],
+    ["Hackenschmidt-Kniebeuge (Maschine)", "Beine", "Maschine", ["Quadrizeps"]],
+    ["Abduktoren-Maschine", "Beine", "Maschine", ["Gesäß"]],
+    ["Kabel-Kickback (Gesäß)", "Beine", "Kabel", ["Gesäß"]],
+    ["Ausfallschritte (Körpergewicht)", "Beine", "Körpergewicht", ["Quadrizeps", "Gesäß"]],
+    ["Glute Bridge (Körpergewicht)", "Beine", "Körpergewicht", ["Gesäß"]],
+    ["Nordic Hamstrings", "Beine", "Körpergewicht", ["Hamstring"]],
+    ["Step-ups (Kurzhantel)", "Beine", "Kurzhantel", ["Quadrizeps", "Gesäß"]],
+    // Schultern
+    ["Schulterdrücken (Maschine)", "Schultern", "Maschine", ["Vordere Schulter", "Seitliche Schulter"]],
+    ["Seitheben (Kabel)", "Schultern", "Kabel", ["Seitliche Schulter"]],
+    ["Seitheben (Maschine)", "Schultern", "Maschine", ["Seitliche Schulter"]],
+    ["Reverse Pec Deck", "Schultern", "Maschine", ["Hintere Schulter"]],
+    ["Frontheben (Kabel)", "Schultern", "Kabel", ["Vordere Schulter"]],
+    ["Pike Push-ups", "Schultern", "Körpergewicht", ["Vordere Schulter"]],
+    ["Shrugs (Langhantel)", "Schultern", "Langhantel", []],
+    // Arme
+    ["Hammer-Curls (Kabel/Seil)", "Arme", "Kabel", ["Bizeps", "Unterarm"]],
+    ["Preacher-Curls (Maschine)", "Arme", "Maschine", ["Bizeps"]],
+    ["Trizeps-Overhead (Kurzhantel)", "Arme", "Kurzhantel", ["Trizeps"]],
+    ["Trizeps-Dips (Maschine)", "Arme", "Maschine", ["Trizeps"]],
+    ["Bizeps-Curls (Maschine)", "Arme", "Maschine", ["Bizeps"]],
+    ["Handgelenk-Curls (Unterarm)", "Arme", "Kurzhantel", ["Unterarm"]],
+    ["Reverse Curls (Langhantel)", "Arme", "Langhantel", ["Unterarm", "Bizeps"]],
+    ["Enge Liegestütze (Trizeps)", "Arme", "Körpergewicht", ["Trizeps"]],
+    ["Chin-ups (Bizeps)", "Arme", "Körpergewicht", ["Bizeps"]],
+    // Bauch
+    ["Sit-ups (Kurzhantel)", "Bauch", "Kurzhantel", []],
+    ["Seitstütz (Side Plank)", "Bauch", "Körpergewicht", []],
+    ["Mountain Climbers", "Bauch", "Körpergewicht", []],
+    ["Käfer (Dead Bug)", "Bauch", "Körpergewicht", []],
+    ["Beinheben an der Maschine", "Bauch", "Maschine", []],
+    ["Kabel-Wood-Chop", "Bauch", "Kabel", []],
   ];
 
   var state = null;
@@ -496,6 +553,178 @@
       });
     }
     return MUSCLES.filter(function (m) { return seen[m]; });
+  }
+
+  /* ================= Automatischer Trainingsplan-Generator =================
+     Regelbasiert (keine KI, rein lokal). Wählt aus der vorhandenen Übungs-
+     bibliothek passende Übungen je Trainingstag und erzeugt daraus Vorlagen,
+     sodass über die Woche alle großen Muskelgruppen abgedeckt sind.
+     Reine Logik (planFromOptions) ist testbar; die UI ruft sie nur auf. */
+
+  // Große Zielgruppen, die ein Plan abdecken soll (ohne Ganzkörper/Sonstige).
+  var PLAN_MUSCLES = ["Brust", "Rücken", "Beine", "Schultern", "Arme", "Bauch"];
+
+  // Split-Definitionen je Tagezahl. Jeder "day" listet seine Muskelgruppen
+  // (Reihenfolge = grobe Übungsreihenfolge: große Gruppen zuerst).
+  // focusMuscles = Gruppen, die an diesem Tag Priorität haben (mehr Übungen).
+  var PLAN_SPLITS = {
+    2: [
+      { id: "fullbody", name: "Ganzkörper", days: [
+        { label: "Ganzkörper A", muscles: ["Beine", "Brust", "Rücken", "Schultern", "Bauch"] },
+        { label: "Ganzkörper B", muscles: ["Beine", "Rücken", "Brust", "Arme", "Bauch"] },
+      ] },
+    ],
+    3: [
+      { id: "fullbody", name: "Ganzkörper", days: [
+        { label: "Ganzkörper A", muscles: ["Beine", "Brust", "Rücken", "Schultern", "Bauch"] },
+        { label: "Ganzkörper B", muscles: ["Beine", "Rücken", "Brust", "Arme", "Bauch"] },
+        { label: "Ganzkörper C", muscles: ["Beine", "Schultern", "Rücken", "Brust", "Arme"] },
+      ] },
+      { id: "ppl", name: "Push/Pull/Legs", days: [
+        { label: "Push", muscles: ["Brust", "Schultern", "Arme"], focusMuscles: ["Brust", "Schultern"] },
+        { label: "Pull", muscles: ["Rücken", "Arme"], focusMuscles: ["Rücken"] },
+        { label: "Legs", muscles: ["Beine", "Bauch"], focusMuscles: ["Beine"] },
+      ] },
+    ],
+    4: [
+      { id: "upperlower", name: "Oberkörper/Unterkörper", days: [
+        { label: "Oberkörper A", muscles: ["Brust", "Rücken", "Schultern", "Arme"], focusMuscles: ["Brust", "Rücken"] },
+        { label: "Unterkörper A", muscles: ["Beine", "Bauch"], focusMuscles: ["Beine"] },
+        { label: "Oberkörper B", muscles: ["Rücken", "Brust", "Schultern", "Arme"], focusMuscles: ["Rücken", "Schultern"] },
+        { label: "Unterkörper B", muscles: ["Beine", "Bauch"], focusMuscles: ["Beine"] },
+      ] },
+      { id: "split4", name: "4er-Split", days: [
+        { label: "Brust & Trizeps", muscles: ["Brust", "Arme"], focusMuscles: ["Brust"] },
+        { label: "Rücken & Bizeps", muscles: ["Rücken", "Arme"], focusMuscles: ["Rücken"] },
+        { label: "Schultern & Bauch", muscles: ["Schultern", "Bauch"], focusMuscles: ["Schultern"] },
+        { label: "Beine", muscles: ["Beine"], focusMuscles: ["Beine"] },
+      ] },
+    ],
+    5: [
+      { id: "ppl-ul", name: "Push/Pull/Legs + Oberkörper/Unterkörper", days: [
+        { label: "Push", muscles: ["Brust", "Schultern", "Arme"], focusMuscles: ["Brust", "Schultern"] },
+        { label: "Pull", muscles: ["Rücken", "Arme"], focusMuscles: ["Rücken"] },
+        { label: "Legs", muscles: ["Beine", "Bauch"], focusMuscles: ["Beine"] },
+        { label: "Oberkörper", muscles: ["Brust", "Rücken", "Schultern", "Arme"] },
+        { label: "Unterkörper", muscles: ["Beine", "Bauch"], focusMuscles: ["Beine"] },
+      ] },
+    ],
+    6: [
+      { id: "ppl2", name: "Push/Pull/Legs (2×)", days: [
+        { label: "Push A", muscles: ["Brust", "Schultern", "Arme"], focusMuscles: ["Brust", "Schultern"] },
+        { label: "Pull A", muscles: ["Rücken", "Arme"], focusMuscles: ["Rücken"] },
+        { label: "Legs A", muscles: ["Beine", "Bauch"], focusMuscles: ["Beine"] },
+        { label: "Push B", muscles: ["Brust", "Schultern", "Arme"], focusMuscles: ["Schultern", "Arme"] },
+        { label: "Pull B", muscles: ["Rücken", "Arme"], focusMuscles: ["Rücken", "Arme"] },
+        { label: "Legs B", muscles: ["Beine", "Bauch"], focusMuscles: ["Beine"] },
+      ] },
+    ],
+  };
+
+  // Verfügbare Splits für eine Tagezahl (für die UI).
+  function splitsForDays(days) { return PLAN_SPLITS[days] || []; }
+
+  // Ziel-Sätze/-Wdh. je Fokus (Kraft vs. Hypertrophie).
+  var PLAN_FOCUS = {
+    strength: { sets: 5, reps: 5, setsIso: 4, repsIso: 8 }, // Kraft
+    hypertrophy: { sets: 4, reps: 10, setsIso: 3, repsIso: 12 }, // Hypertrophie
+  };
+  // Isolationsgruppen (kleinere Satz-/höhere Wdh.-Zahl, "Iso").
+  var PLAN_ISO_MUSCLES = { "Arme": true, "Bauch": true, "Schultern": true };
+
+  // Erzeugt den Plan. opts = { days, splitId, equipment:[...], focus, exercisesPerDay? }.
+  // Gibt zurück: { ok, split, templates:[{name, items:[{exerciseId,sets,targetReps,targetWeight}]}],
+  //   coveredMuscles:[...], missingMuscles:[...], warnings:[...] }.
+  // Wählt NUR aus den übergebenen exercises (Nutzer-Bibliothek) — nichts erfunden.
+  function planFromOptions(opts, exercises) {
+    opts = opts || {};
+    var days = clampInt(opts.days, 2, 6, 3);
+    var equip = {};
+    (Array.isArray(opts.equipment) ? opts.equipment : []).forEach(function (e) { equip[e] = true; });
+    var focusKey = PLAN_FOCUS[opts.focus] ? opts.focus : "hypertrophy";
+    var focus = PLAN_FOCUS[focusKey];
+    var perDay = clampInt(opts.exercisesPerDay, 3, 8, 5);
+
+    var splitList = splitsForDays(days);
+    var split = splitList.find(function (s) { return s.id === opts.splitId; }) || splitList[0];
+    if (!split) return { ok: false, templates: [], coveredMuscles: [], missingMuscles: PLAN_MUSCLES.slice(), warnings: ["Kein Split für " + days + " Tage."] };
+
+    // Übungen nach Muskelgruppe gruppieren, gefiltert nach Equipment.
+    var byMuscle = {};
+    PLAN_MUSCLES.forEach(function (m) { byMuscle[m] = []; });
+    (exercises || []).forEach(function (ex) {
+      if (!ex || PLAN_MUSCLES.indexOf(ex.muscle) === -1) return;
+      if (!equip[ex.equipment]) return;
+      byMuscle[ex.muscle].push(ex);
+    });
+
+    var warnings = [];
+    var covered = {};
+    // Gleichmäßige Auswahl: pro Gruppe einen rotierenden Index, damit sich
+    // Übungen über die Trainingstage nicht sofort wiederholen.
+    var cursor = {};
+    PLAN_MUSCLES.forEach(function (m) { cursor[m] = 0; });
+
+    function pick(muscle, n) {
+      var pool = byMuscle[muscle] || [];
+      var out = [];
+      for (var i = 0; i < n && pool.length; i++) {
+        out.push(pool[cursor[muscle] % pool.length]);
+        cursor[muscle]++;
+      }
+      return out;
+    }
+
+    var templates = split.days.map(function (day) {
+      var focusSet = {};
+      (day.focusMuscles || []).forEach(function (m) { focusSet[m] = true; });
+      // Übungszahl je Gruppe verteilen: Fokusgruppen bekommen mehr.
+      var groups = day.muscles.filter(function (m) { return (byMuscle[m] || []).length > 0; });
+      var items = [];
+      // Basis: je Gruppe 1 Übung; Rest (bis perDay) auf Fokusgruppen, dann der Reihe nach.
+      var counts = {};
+      groups.forEach(function (m) { counts[m] = 1; });
+      var used = groups.length;
+      var order = groups.slice().sort(function (a, b) {
+        return (focusSet[b] ? 1 : 0) - (focusSet[a] ? 1 : 0);
+      });
+      var oi = 0;
+      while (used < perDay && order.length) {
+        var m = order[oi % order.length];
+        counts[m]++; used++; oi++;
+        if (oi > perDay * order.length) break; // Sicherung
+      }
+      groups.forEach(function (m) {
+        var picks = pick(m, counts[m]);
+        picks.forEach(function (ex) {
+          var iso = PLAN_ISO_MUSCLES[m];
+          items.push({
+            exerciseId: ex.id,
+            sets: iso ? focus.setsIso : focus.sets,
+            targetReps: iso ? focus.repsIso : focus.reps,
+            targetWeight: 0,
+          });
+          covered[m] = true;
+        });
+      });
+      return { name: day.label, items: items };
+    });
+
+    var coveredMuscles = PLAN_MUSCLES.filter(function (m) { return covered[m]; });
+    var missingMuscles = PLAN_MUSCLES.filter(function (m) { return !covered[m]; });
+    missingMuscles.forEach(function (m) {
+      warnings.push("Keine passende Übung für „" + m + "“ mit dem gewählten Equipment — Gruppe nicht abgedeckt.");
+    });
+
+    return {
+      ok: true,
+      split: { id: split.id, name: split.name },
+      focus: focusKey,
+      templates: templates,
+      coveredMuscles: coveredMuscles,
+      missingMuscles: missingMuscles,
+      warnings: warnings,
+    };
   }
 
   // ISO-Datum vor n Tagen ab heute (lokal).
@@ -1645,6 +1874,133 @@
     renderWorkout();
   }
 
+  /* ---- Plan-Generator-UI (Button + aufklappbares Panel im Vorlagen-Tab) ----
+     Die reine Auswahl-Logik steckt in planFromOptions(); hier nur Formular,
+     Live-Vorschau und das Anlegen der erzeugten Vorlagen. */
+
+  // Aktuelle Equipment-Auswahl im Plan-Panel (Default: alles außer „Sonstige“).
+  var planEquipSel = null;
+
+  function wirePlanGenerator() {
+    if (!els.planGenerateBtn) return;
+    els.planGenerateBtn.addEventListener("click", function () {
+      var opening = els.planPanel.hidden;
+      els.planPanel.hidden = !opening;
+      if (opening) { initPlanPanel(); els.planPanel.scrollIntoView({ behavior: "smooth", block: "nearest" }); }
+    });
+    els.planCancelBtn.addEventListener("click", function () { els.planPanel.hidden = true; });
+    els.planDays.addEventListener("change", function () { fillPlanSplits(); updatePlanPreview(); });
+    els.planSplit.addEventListener("change", updatePlanPreview);
+    els.planFocus.addEventListener("change", updatePlanPreview);
+    els.planPerday.addEventListener("change", updatePlanPreview);
+    els.planCreateBtn.addEventListener("click", createPlanTemplates);
+  }
+
+  function initPlanPanel() {
+    // Equipment-Chips (Default: alle gängigen aktiv, „Sonstige“ aus).
+    if (!planEquipSel) {
+      planEquipSel = {};
+      EQUIPMENT.forEach(function (eq) { planEquipSel[eq] = (eq !== "Sonstige"); });
+    }
+    els.planEquipment.innerHTML = "";
+    EQUIPMENT.forEach(function (eq) {
+      var chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "plan-equip-chip" + (planEquipSel[eq] ? " on" : "");
+      chip.textContent = eq;
+      chip.setAttribute("aria-pressed", planEquipSel[eq] ? "true" : "false");
+      chip.addEventListener("click", function () {
+        planEquipSel[eq] = !planEquipSel[eq];
+        chip.classList.toggle("on", planEquipSel[eq]);
+        chip.setAttribute("aria-pressed", planEquipSel[eq] ? "true" : "false");
+        updatePlanPreview();
+      });
+      els.planEquipment.appendChild(chip);
+    });
+    // Tage 2–6.
+    els.planDays.innerHTML = "";
+    [2, 3, 4, 5, 6].forEach(function (d) {
+      var o = document.createElement("option"); o.value = String(d); o.textContent = d + " Tage"; els.planDays.appendChild(o);
+    });
+    els.planDays.value = "3";
+    // Übungen pro Tag 3–8.
+    els.planPerday.innerHTML = "";
+    [3, 4, 5, 6, 7, 8].forEach(function (n) {
+      var o = document.createElement("option"); o.value = String(n); o.textContent = String(n); els.planPerday.appendChild(o);
+    });
+    els.planPerday.value = "5";
+    fillPlanSplits();
+    updatePlanPreview();
+  }
+
+  function fillPlanSplits() {
+    var days = clampInt(els.planDays.value, 2, 6, 3);
+    var splits = splitsForDays(days);
+    els.planSplit.innerHTML = "";
+    splits.forEach(function (s) {
+      var o = document.createElement("option"); o.value = s.id; o.textContent = s.name; els.planSplit.appendChild(o);
+    });
+  }
+
+  function currentPlanOptions() {
+    return {
+      days: clampInt(els.planDays.value, 2, 6, 3),
+      splitId: els.planSplit.value,
+      focus: els.planFocus.value,
+      exercisesPerDay: clampInt(els.planPerday.value, 3, 8, 5),
+      equipment: EQUIPMENT.filter(function (eq) { return planEquipSel && planEquipSel[eq]; }),
+    };
+  }
+
+  function updatePlanPreview() {
+    var plan = planFromOptions(currentPlanOptions(), state.exercises);
+    var html = "";
+    if (plan.warnings.length) {
+      html += '<div class="plan-warn">⚠️ ' + plan.warnings.map(escapeHtml).join("<br>") + '</div>';
+    }
+    if (plan.coveredMuscles.length) {
+      html += '<div class="plan-covered">Abgedeckt: ' + escapeHtml(plan.coveredMuscles.join(", ")) + '</div>';
+    }
+    html += '<div class="plan-days-grid">';
+    plan.templates.forEach(function (t) {
+      var lines = t.items.map(function (it) {
+        return '<li>' + escapeHtml(exerciseName(it.exerciseId)) +
+          ' <span class="muted">· ' + it.sets + "×" + (it.targetReps || "–") + '</span></li>';
+      }).join("");
+      html += '<div class="plan-day-card"><div class="plan-day-name">' + escapeHtml(t.name) + '</div>' +
+        '<ul class="plan-day-list">' + (lines || '<li class="muted">— keine passende Übung —</li>') + '</ul></div>';
+    });
+    html += '</div>';
+    els.planPreview.innerHTML = html;
+    // Anlegen nur sinnvoll, wenn mindestens eine Übung dabei ist.
+    var hasAny = plan.templates.some(function (t) { return t.items.length > 0; });
+    els.planCreateBtn.disabled = !hasAny;
+  }
+
+  function createPlanTemplates() {
+    var opts = currentPlanOptions();
+    var plan = planFromOptions(opts, state.exercises);
+    var added = plan.templates.filter(function (t) { return t.items.length > 0; });
+    if (!added.length) { snackbar("Keine Übungen — bitte mehr Equipment wählen."); return; }
+    var prefix = "Plan: ";
+    added.forEach(function (t) {
+      state.templates.push({
+        id: uid(),
+        name: (prefix + t.name).slice(0, 120),
+        items: t.items.map(function (it) {
+          return { exerciseId: it.exerciseId, sets: it.sets, targetReps: it.targetReps, targetWeight: it.targetWeight || 0 };
+        }),
+      });
+    });
+    saveState();
+    els.planPanel.hidden = true;
+    renderTemplates();
+    renderWorkout();
+    var msg = added.length + (added.length === 1 ? " Vorlage" : " Vorlagen") + " angelegt (" + plan.split.name + ").";
+    if (plan.missingMuscles.length) msg += " Nicht abgedeckt: " + plan.missingMuscles.join(", ") + ".";
+    snackbar(msg);
+  }
+
   function renameTemplate(tpl) {
     modalConfirm({ title: "Vorlage umbenennen", prompt: true, value: tpl.name, okText: "Speichern" }).then(function (val) {
       if (val == null) return;
@@ -2604,6 +2960,9 @@
       "restTimer:rest-timer", "restRemaining:rest-remaining", "restMinus:rest-minus", "restPlus:rest-plus", "restSkip:rest-skip",
       "idleTemplateList:idle-template-list", "idleTemplatesEmpty:idle-templates-empty",
       "templateForm:template-form", "templateName:template-name", "templatesList:templates-list",
+      "planGenerateBtn:plan-generate-btn", "planPanel:plan-panel", "planEquipment:plan-equipment",
+      "planDays:plan-days", "planSplit:plan-split", "planFocus:plan-focus", "planPerday:plan-perday",
+      "planPreview:plan-preview", "planCreateBtn:plan-create-btn", "planCancelBtn:plan-cancel-btn",
       "focusOverlay:focus-overlay", "focusExitBtn:focus-exit-btn", "focusProgress:focus-progress",
       "focusSet:focus-set", "focusRest:focus-rest", "focusFinish:focus-finish",
       "focusExerciseName:focus-exercise-name", "focusSetline:focus-setline", "focusTarget:focus-target",
@@ -2665,6 +3024,9 @@
       addTemplate(els.templateName.value);
       els.templateForm.reset();
     });
+
+    // Plan-Generator
+    wirePlanGenerator();
 
     // Fokus-Modus (#4)
     els.focusExitBtn.addEventListener("click", exitFocusMode);
@@ -2795,6 +3157,7 @@
       muscleRecency: muscleRecency, workoutMuscles: workoutMuscles, daysBetweenIso: daysBetweenIso,
       workoutSubRegions: workoutSubRegions, normalizeSubRegions: normalizeSubRegions, subRegionsOf: subRegionsOf, SUBREGIONS: SUBREGIONS,
       templateSubRegions: templateSubRegions, templateMuscles: templateMuscles,
+      planFromOptions: planFromOptions, splitsForDays: splitsForDays, PLAN_MUSCLES: PLAN_MUSCLES,
       syncDecision: syncDecision, stateHasData: stateHasData,
       clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,
       MUSCLES: MUSCLES, EQUIPMENT: EQUIPMENT,

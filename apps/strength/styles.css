@@ -357,6 +357,9 @@ tr.row-warmup td input { font-style: italic; }
 .tpl-card-actions { display: flex; gap: 6px; flex: 0 0 auto; }
 .tpl-items { display: grid; gap: 8px; margin-bottom: 10px; }
 .tpl-item { display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: var(--surface-2); border-radius: 10px; }
+.tpl-item-reorder { display: flex; flex-direction: column; gap: 2px; flex: 0 0 auto; }
+.icon-btn.mini { padding: 0 6px; font-size: 0.7rem; line-height: 1.3; min-width: 22px; }
+.icon-btn.mini:disabled { opacity: 0.3; cursor: default; }
 .tpl-item-info { min-width: 0; flex: 1; }
 .tpl-item-name { font-weight: 650; overflow-wrap: anywhere; }
 .tpl-item-target { color: var(--muted); font-size: 0.82rem; }
@@ -398,6 +401,55 @@ tr.row-warmup td input { font-style: italic; }
 .plan-day-name { font-weight: 700; margin-bottom: 6px; }
 .plan-day-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 0.85rem; }
 .plan-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+
+/* ---- Kalender + Streak ---- */
+.streak-banner { border-radius: 12px; padding: 12px 14px; margin-bottom: 14px; font-size: 0.92rem;
+  border: 1px solid var(--border); background: var(--surface-2); }
+.streak-banner.hot { border-color: #f97316; background: color-mix(in srgb, #f97316 14%, var(--surface-2)); }
+.streak-banner.cold { color: var(--muted); }
+.streak-flame { font-size: 1.1rem; margin-right: 4px; }
+
+.cal-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.cal-nav { display: flex; align-items: center; gap: 8px; }
+.cal-period { font-weight: 700; min-width: 150px; text-align: center; }
+.cal-today-btn { padding: 6px 12px; }
+.cal-view-toggle { display: flex; gap: 4px; }
+.cal-view-btn { background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+  border-radius: 8px; padding: 6px 14px; font: inherit; font-weight: 600; cursor: pointer; }
+.cal-view-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+.cal-templates { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.cal-template-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.cal-tpl-chip { background: color-mix(in srgb, var(--accent) 16%, var(--surface-2)); border: 1px solid var(--accent);
+  color: var(--text); border-radius: 999px; padding: 6px 14px; font-weight: 600; cursor: grab; touch-action: none;
+  user-select: none; -webkit-user-select: none; }
+.cal-tpl-chip[data-dragging="1"] { opacity: 0.4; }
+
+.calendar-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.cal-weekday { text-align: center; font-size: 0.78rem; font-weight: 700; color: var(--muted); padding: 2px 0; }
+.cal-cell { background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 6px;
+  min-height: 74px; display: flex; flex-direction: column; gap: 4px; position: relative; }
+.calendar-grid.view-week .cal-cell { min-height: 120px; }
+.cal-cell.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.cal-cell.other-month { opacity: 0.45; }
+.cal-cell.drop-hover { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.cal-daynum { font-size: 0.8rem; font-weight: 700; color: var(--muted); }
+.cal-cell.today .cal-daynum { color: var(--accent); }
+.cal-done { font-size: 0.74rem; background: color-mix(in srgb, #16a34a 24%, var(--surface-2));
+  border-radius: 6px; padding: 2px 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-plan { font-size: 0.78rem; font-weight: 600; background: color-mix(in srgb, var(--accent) 20%, var(--surface-2));
+  border: 1px solid var(--accent); border-radius: 6px; padding: 3px 6px; cursor: grab; touch-action: none;
+  user-select: none; -webkit-user-select: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cal-plan[data-dragging="1"] { opacity: 0.4; }
+
+.cal-drag-ghost { position: fixed; z-index: 200; transform: translate(-50%, -140%); pointer-events: none;
+  background: var(--accent); color: #fff; border-radius: 8px; padding: 6px 12px; font-weight: 600; font-size: 0.82rem;
+  box-shadow: 0 6px 18px rgba(0,0,0,0.35); white-space: nowrap; }
+
+@media (max-width: 560px) {
+  .cal-cell { min-height: 58px; padding: 4px; }
+  .cal-done, .cal-plan { font-size: 0.68rem; }
+}
 
 /* Ziel-Editor im Modal */
 .target-fields { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }

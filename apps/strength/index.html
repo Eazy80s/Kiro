@@ -36,6 +36,7 @@
       <nav class="tabs" role="tablist" aria-label="Hauptbereiche">
         <button id="tab-workout" class="tab-btn active" data-tab="workout" role="tab" aria-selected="true" aria-controls="workout">Training</button>
         <button id="tab-templates" class="tab-btn" data-tab="templates" role="tab" aria-selected="false" aria-controls="templates">Vorlagen</button>
+        <button id="tab-calendar" class="tab-btn" data-tab="calendar" role="tab" aria-selected="false" aria-controls="calendar">Kalender</button>
         <button id="tab-exercises" class="tab-btn" data-tab="exercises" role="tab" aria-selected="false" aria-controls="exercises">Übungen</button>
         <button id="tab-history" class="tab-btn" data-tab="history" role="tab" aria-selected="false" aria-controls="history">Verlauf</button>
         <button id="tab-stats" class="tab-btn" data-tab="stats" role="tab" aria-selected="false" aria-controls="stats">Statistik</button>
@@ -144,6 +145,34 @@
       </div>
 
       <div id="templates-list" class="templates-list"></div>
+    </section>
+
+    <!-- KALENDER -->
+    <section id="calendar" class="tab-panel" role="tabpanel" aria-labelledby="tab-calendar" tabindex="0">
+      <h2>Kalender</h2>
+      <p class="muted">Plane deine Trainings: Ziehe eine Vorlage auf einen Tag (eine pro Tag). Einen geplanten Eintrag kannst du auf einen anderen Tag ziehen (umplanen) oder entfernen. Tippe auf einen geplanten Tag, um das Training zu starten.</p>
+
+      <div id="streak-banner" class="streak-banner"></div>
+
+      <div class="cal-toolbar">
+        <div class="cal-nav">
+          <button type="button" id="cal-prev" class="icon-btn" aria-label="Zurück">‹</button>
+          <span id="cal-period" class="cal-period"></span>
+          <button type="button" id="cal-next" class="icon-btn" aria-label="Weiter">›</button>
+          <button type="button" id="cal-today" class="secondary-btn cal-today-btn">Heute</button>
+        </div>
+        <div class="cal-view-toggle" role="group" aria-label="Ansicht">
+          <button type="button" id="cal-view-week" class="cal-view-btn" data-view="week">Woche</button>
+          <button type="button" id="cal-view-month" class="cal-view-btn active" data-view="month">Monat</button>
+        </div>
+      </div>
+
+      <div class="cal-templates">
+        <span class="plan-label">Vorlagen (zum Planen ziehen):</span>
+        <div id="cal-template-chips" class="cal-template-chips"></div>
+      </div>
+
+      <div id="calendar-grid" class="calendar-grid"></div>
     </section>
 
     <!-- ÜBUNGEN -->

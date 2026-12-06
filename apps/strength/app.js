@@ -204,6 +204,9 @@
       exercises: [],   // { id, name, muscle, note }
       // Trainings-Vorlagen (#3): { id, name, items:[{exerciseId, sets, targetReps, targetWeight(kg)}] }
       templates: [],
+      // Geplante Trainings je Kalendertag (Kalender-Tab): { "YYYY-MM-DD": templateId }.
+      // Eine Vorlage pro Tag. Dashboard-fähig gekapselt (siehe dayEntries()).
+      schedule: {},
       workouts: [],    // abgeschlossen: { id, date, startedAt, endedAt, entries:[{exerciseId, sets:[{weight,reps,done}]}] }
       active: null,    // laufendes Training (gleiche Struktur wie ein workout) oder null
       settings: { unit: "kg", defaultRest: 90, sound: true, barWeight: 20 },
@@ -266,6 +269,8 @@
     if (Array.isArray(raw.templates)) {
       s.templates = raw.templates.map(function (t) { return normalizeTemplate(t, exIds); }).filter(Boolean);
     }
+    // Kalender-Planung: nur gültige ISO-Tage auf noch existierende Vorlagen.
+    s.schedule = normalizeSchedule(raw.schedule, s.templates);
     if (typeof raw.updatedAt === "number") s.updatedAt = raw.updatedAt;
     if (raw.ui && typeof raw.ui === "object") {
       if (typeof raw.ui.lastStatsExerciseId === "string") s.ui.lastStatsExerciseId = raw.ui.lastStatsExerciseId;
@@ -292,6 +297,83 @@
       name: typeof t.name === "string" ? t.name.slice(0, 120) : "Vorlage",
       items: items,
     };
+  }
+
+  // Gültiger ISO-Kalendertag "YYYY-MM-DD"? (strenge Prüfung inkl. echtem Datum).
+  function isValidIso(s) {
+    if (typeof s !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    var d = new Date(s + "T00:00:00");
+    return !isNaN(d) && todayIsoOf(d) === s;
+  }
+  // ISO-String eines Date (lokal). (todayIso() nutzt new Date(); hier parametrierbar.)
+  function todayIsoOf(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+
+  // Kalender-Planung normalisieren: nur gültige ISO-Tage, deren Vorlage noch
+  // existiert; eine Vorlage pro Tag. templates = normalisierte Vorlagenliste.
+  function normalizeSchedule(raw, templates) {
+    var out = {};
+    if (!raw || typeof raw !== "object") return out;
+    var tplIds = {};
+    (templates || []).forEach(function (t) { tplIds[t.id] = true; });
+    Object.keys(raw).forEach(function (iso) {
+      if (!isValidIso(iso)) return;
+      var val = raw[iso];
+      // Robust gegen Altformat (Array) — erste gültige Vorlage nehmen.
+      if (Array.isArray(val)) val = val.find(function (id) { return tplIds[id]; });
+      if (typeof val === "string" && tplIds[val]) out[iso] = val;
+    });
+    return out;
+  }
+
+  // Trainings-Streak (reine Logik, testbar). Zählt aufeinanderfolgende
+  // Trainings-TAGE (Tag mit >=1 abgeschlossenem Training = 1, mehrfach/Tag zählt
+  // einfach). Regel des Nutzers: EIN Ruhetag am Stück ist ok; ab ZWEI
+  // untrainierten Tagen in Folge wird der Streak zurückgesetzt.
+  //   - Lücke von 1 Tag zwischen zwei Trainingstagen: Serie bleibt bestehen.
+  //   - Lücke von >=2 Tagen: Serie bricht.
+  //   - "Aktuell": gilt nur, wenn das letzte Training <=2 Tage her ist
+  //     (heute, gestern oder vorgestern); sonst 0.
+  // Gibt { count, lastDate, active } zurück.
+  function computeStreak(workouts, todayIso) {
+    // Menge der Trainings-Tage.
+    var daySet = {};
+    (workouts || []).forEach(function (w) {
+      if (w && typeof w.date === "string") daySet[w.date] = true;
+    });
+    var days = Object.keys(daySet).sort(); // aufsteigend
+    if (!days.length) return { count: 0, lastDate: null, active: false };
+
+    var last = days[days.length - 1];
+    // Serie von hinten aufbauen: zwei benachbarte Tage gehören zur selben Serie,
+    // solange ihr Abstand <= 2 Kalendertage ist (1 Ruhetag erlaubt).
+    var count = 1;
+    for (var i = days.length - 1; i > 0; i--) {
+      var gap = daysBetweenIso(days[i - 1], days[i]);
+      if (gap <= 2) count++; else break;
+    }
+    // Aktuell nur, wenn das letzte Training höchstens 2 Tage zurückliegt.
+    var sinceLast = daysBetweenIso(last, todayIso);
+    var active = sinceLast >= 0 && sinceLast <= 2;
+    return { count: count, lastDate: last, active: active };
+  }
+
+  // Einträge EINES Kalendertags (Dashboard-fähige reine Ableitung). Für später:
+  // ein App-übergreifendes Dashboard kann das pro Tag aufrufen. Gibt zurück:
+  //   { date, plannedTemplateId, plannedName, done:[{id, volume, templateName}] }
+  function dayEntries(iso, st) {
+    st = st || state;
+    var plannedId = (st.schedule && st.schedule[iso]) || null;
+    var plannedName = null;
+    if (plannedId) {
+      var tpl = (st.templates || []).find(function (t) { return t.id === plannedId; });
+      plannedName = tpl ? tpl.name : null;
+    }
+    var done = (st.workouts || []).filter(function (w) { return w.date === iso; }).map(function (w) {
+      return { id: w.id, volume: workoutVolume(w), templateName: w.templateName || null };
+    });
+    return { date: iso, plannedTemplateId: plannedId, plannedName: plannedName, done: done };
   }
 
   function normalizeWorkout(w, exIds, isActive) {
@@ -917,6 +999,7 @@
     });
     if (name === "workout") renderWorkout();
     if (name === "templates") renderTemplates();
+    if (name === "calendar") renderCalendar();
     if (name === "exercises") renderExercises();
     if (name === "history") renderHistory();
     if (name === "stats") renderStats();
@@ -1781,7 +1864,12 @@
       var card = document.createElement("div");
       card.className = "tpl-card";
       var itemsHtml = tpl.items.length ? tpl.items.map(function (it, i) {
+        var isFirst = i === 0, isLast = i === tpl.items.length - 1;
         return '<div class="tpl-item">' +
+          '<div class="tpl-item-reorder">' +
+            '<button class="icon-btn mini" data-act="move-up" data-i="' + i + '" title="Nach oben"' + (isFirst ? " disabled" : "") + ' aria-label="Übung nach oben">▲</button>' +
+            '<button class="icon-btn mini" data-act="move-down" data-i="' + i + '" title="Nach unten"' + (isLast ? " disabled" : "") + ' aria-label="Übung nach unten">▼</button>' +
+          '</div>' +
           '<div class="tpl-item-info"><div class="tpl-item-name">' + escapeHtml(exerciseName(it.exerciseId)) + '</div>' +
           '<div class="tpl-item-target">' + templateItemLabel(it) + '</div></div>' +
           '<div class="tpl-item-actions">' +
@@ -1822,6 +1910,12 @@
           tpl.items.splice(Number(b.getAttribute("data-i")), 1);
           saveState(); renderTemplates(); renderWorkout();
         });
+      });
+      card.querySelectorAll('[data-act="move-up"]').forEach(function (b) {
+        b.addEventListener("click", function () { moveTemplateItem(tpl, Number(b.getAttribute("data-i")), -1); });
+      });
+      card.querySelectorAll('[data-act="move-down"]').forEach(function (b) {
+        b.addEventListener("click", function () { moveTemplateItem(tpl, Number(b.getAttribute("data-i")), 1); });
       });
       list.appendChild(card);
     });
@@ -1872,6 +1966,14 @@
     saveState();
     renderTemplates();
     renderWorkout();
+  }
+
+  // Übung in einer Vorlage um eine Position verschieben (dir = -1 hoch / +1 runter).
+  function moveTemplateItem(tpl, i, dir) {
+    var j = i + dir;
+    if (!tpl || !Array.isArray(tpl.items) || j < 0 || j >= tpl.items.length) return;
+    var tmp = tpl.items[i]; tpl.items[i] = tpl.items[j]; tpl.items[j] = tmp;
+    saveState(); renderTemplates(); renderWorkout();
   }
 
   /* ---- Plan-Generator-UI (Button + aufklappbares Panel im Vorlagen-Tab) ----
@@ -2001,6 +2103,274 @@
     snackbar(msg);
   }
 
+  /* ================= Kalender (Planung + Streak) =================
+     Monats-/Wochenansicht umschaltbar. Eine Vorlage pro Tag (state.schedule).
+     Drag-and-Drop pointer-basiert (touch-tauglich): Vorlagen-Chip -> Tag =
+     planen; geplanter Chip -> anderer Tag = umplanen; auf „Entfernen“-Zone
+     fallen lassen = Planung löschen. Tippen auf geplanten Tag startet das
+     Training. Nur apps/strength — study/shared bleiben unberührt. */
+
+  var WEEKDAY_LABELS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+  var MONTH_NAMES = ["Januar", "Februar", "März", "April", "Mai", "Juni",
+    "Juli", "August", "September", "Oktober", "November", "Dezember"];
+  // Kalender-UI-Zustand (nicht persistiert): Ansicht + Ankerdatum.
+  var calView = "month";          // "month" | "week"
+  var calAnchor = null;           // Date (Monats-/Wochenanker)
+
+  function calEnsureAnchor() { if (!calAnchor) calAnchor = new Date(); calAnchor.setHours(0, 0, 0, 0); }
+
+  // Montag (0) .. Sonntag (6) für ein Date.
+  function mondayIndex(d) { return (d.getDay() + 6) % 7; }
+
+  // Erzeugt die sichtbaren Tage (als Date[]) je nach Ansicht.
+  function calVisibleDays() {
+    calEnsureAnchor();
+    var days = [];
+    if (calView === "week") {
+      var start = new Date(calAnchor);
+      start.setDate(start.getDate() - mondayIndex(start));
+      for (var i = 0; i < 7; i++) { var d = new Date(start); d.setDate(start.getDate() + i); days.push(d); }
+    } else {
+      // Monat: erste Woche ab Montag vor dem 1., bis die letzte Woche voll ist.
+      var first = new Date(calAnchor.getFullYear(), calAnchor.getMonth(), 1);
+      var gridStart = new Date(first); gridStart.setDate(1 - mondayIndex(first));
+      var last = new Date(calAnchor.getFullYear(), calAnchor.getMonth() + 1, 0);
+      var gridEnd = new Date(last); gridEnd.setDate(last.getDate() + (6 - mondayIndex(last)));
+      var cur = new Date(gridStart);
+      while (cur <= gridEnd) { days.push(new Date(cur)); cur.setDate(cur.getDate() + 1); }
+    }
+    return days;
+  }
+
+  function calPeriodLabel() {
+    calEnsureAnchor();
+    if (calView === "week") {
+      var start = new Date(calAnchor); start.setDate(start.getDate() - mondayIndex(start));
+      var end = new Date(start); end.setDate(start.getDate() + 6);
+      var sameMonth = start.getMonth() === end.getMonth();
+      var fmt = function (d, withMonth) { return d.getDate() + (withMonth ? ". " + MONTH_NAMES[d.getMonth()] : "."); };
+      return fmt(start, !sameMonth) + "–" + fmt(end, true) + " " + end.getFullYear();
+    }
+    return MONTH_NAMES[calAnchor.getMonth()] + " " + calAnchor.getFullYear();
+  }
+
+  function renderStreakBanner() {
+    if (!els.streakBanner) return;
+    var s = computeStreak(state.workouts, todayIso());
+    if (!s.count || !s.active) {
+      els.streakBanner.className = "streak-banner cold";
+      els.streakBanner.innerHTML = s.count
+        ? '<span class="streak-flame">💤</span> Streak pausiert — trainiere wieder, um neu zu starten.'
+        : '<span class="streak-flame">🔥</span> Noch kein Streak — leg heute los!';
+      return;
+    }
+    els.streakBanner.className = "streak-banner hot";
+    var n = s.count;
+    els.streakBanner.innerHTML = '<span class="streak-flame">🔥</span> ' +
+      '<strong>' + n + (n === 1 ? " Trainingstag" : " Trainingstage") + ' am Stück</strong>' +
+      ' <span class="muted">· 1 Ruhetag ist ok, erst nach 2 Tagen Pause beginnt er neu.</span>';
+  }
+
+  function renderCalTemplateChips() {
+    if (!els.calTemplateChips) return;
+    els.calTemplateChips.innerHTML = "";
+    if (!state.templates.length) {
+      els.calTemplateChips.innerHTML = '<span class="muted">Noch keine Vorlagen — lege unter „Vorlagen“ eine an.</span>';
+      return;
+    }
+    state.templates.forEach(function (tpl) {
+      var chip = document.createElement("div");
+      chip.className = "cal-tpl-chip";
+      chip.textContent = tpl.name;
+      chip.setAttribute("data-tpl", tpl.id);
+      chip.setAttribute("role", "button");
+      chip.setAttribute("tabindex", "0");
+      chip.title = "Auf einen Tag ziehen, um zu planen";
+      makeDraggableSource(chip, tpl.id);
+      els.calTemplateChips.appendChild(chip);
+    });
+  }
+
+  function renderCalendar() {
+    if (!els.calendarGrid) return;
+    renderStreakBanner();
+    renderCalTemplateChips();
+    if (els.calPeriod) els.calPeriod.textContent = calPeriodLabel();
+    // Ansicht-Buttons spiegeln.
+    document.querySelectorAll(".cal-view-btn").forEach(function (b) {
+      var active = b.getAttribute("data-view") === calView;
+      b.classList.toggle("active", active);
+      b.setAttribute("aria-pressed", active ? "true" : "false");
+    });
+
+    var grid = els.calendarGrid;
+    grid.className = "calendar-grid view-" + calView;
+    grid.innerHTML = "";
+
+    // Wochentagskopf.
+    WEEKDAY_LABELS.forEach(function (lbl) {
+      var h = document.createElement("div");
+      h.className = "cal-weekday"; h.textContent = lbl;
+      grid.appendChild(h);
+    });
+
+    var today = todayIso();
+    var anchorMonth = calAnchor.getMonth();
+    calVisibleDays().forEach(function (d) {
+      var iso = todayIsoOf(d);
+      var cell = document.createElement("div");
+      cell.className = "cal-cell";
+      if (iso === today) cell.classList.add("today");
+      if (calView === "month" && d.getMonth() !== anchorMonth) cell.classList.add("other-month");
+      cell.setAttribute("data-date", iso);
+
+      var info = dayEntries(iso, state);
+      var doneHtml = info.done.length
+        ? '<div class="cal-done" title="Training absolviert">✓ ' +
+            escapeHtml(info.done[0].templateName || "Training") +
+            (info.done.length > 1 ? " +" + (info.done.length - 1) : "") + '</div>'
+        : "";
+      var planHtml = info.plannedTemplateId
+        ? '<div class="cal-plan" draggable="false" data-tpl="' + info.plannedTemplateId + '" data-date="' + iso + '" role="button" tabindex="0" title="Tippen: Training starten · Ziehen: umplanen">' +
+            escapeHtml(info.plannedName || "Vorlage") + '</div>'
+        : "";
+      cell.innerHTML = '<div class="cal-daynum">' + d.getDate() + '</div>' + doneHtml + planHtml;
+
+      makeDropTarget(cell, iso);
+      var planEl = cell.querySelector(".cal-plan");
+      if (planEl) wirePlannedChip(planEl, iso, info.plannedTemplateId);
+      grid.appendChild(cell);
+    });
+  }
+
+  // Einen Tag planen (eine Vorlage pro Tag -> überschreibt).
+  function assignTemplateToDay(iso, tplId) {
+    if (!isValidIso(iso) || !state.templates.some(function (t) { return t.id === tplId; })) return;
+    state.schedule[iso] = tplId;
+    saveState(); renderCalendar();
+  }
+  function unassignDay(iso) {
+    if (state.schedule[iso]) { delete state.schedule[iso]; saveState(); renderCalendar(); }
+  }
+
+  // Geplanten Chip: Tippen startet das Training, Ziehen plant um.
+  function wirePlannedChip(el, iso, tplId) {
+    makeDraggableSource(el, tplId, iso); // Quelle MIT Herkunftstag (Umplanen)
+    el.addEventListener("click", function (ev) {
+      if (el.getAttribute("data-dragging") === "1") return; // war ein Drag
+      ev.stopPropagation();
+      startScheduledDay(iso);
+    });
+    el.addEventListener("keydown", function (ev) {
+      if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); startScheduledDay(iso); }
+    });
+  }
+
+  function startScheduledDay(iso) {
+    var tplId = state.schedule[iso];
+    if (!tplId) return;
+    var tpl = state.templates.find(function (t) { return t.id === tplId; });
+    if (!tpl) return;
+    if (!tpl.items.length) { snackbar("Diese Vorlage hat noch keine Übung."); return; }
+    if (state.active) { snackbar("Es läuft bereits ein Training."); switchTab("workout"); return; }
+    startWorkoutFromTemplate(tplId);
+    switchTab("workout");
+  }
+
+  /* ---- Pointer-basiertes Drag & Drop (touch-tauglich) ----
+     dragState hält die laufende Operation. Quelle setzt sie beim Pointerdown,
+     ein schwebendes „Geist“-Element folgt dem Finger, Drop-Ziel unter dem
+     Zeiger wird hervorgehoben; beim Loslassen wird geplant/umgeplant/entfernt. */
+  var dragState = null;
+
+  function makeDraggableSource(el, tplId, fromIso) {
+    el.addEventListener("pointerdown", function (ev) {
+      if (ev.button != null && ev.button !== 0) return;
+      ev.preventDefault();
+      beginDrag(ev, el, tplId, fromIso || null);
+    });
+  }
+
+  function beginDrag(ev, srcEl, tplId, fromIso) {
+    var tpl = state.templates.find(function (t) { return t.id === tplId; });
+    var label = tpl ? tpl.name : "Vorlage";
+    dragState = { tplId: tplId, fromIso: fromIso, srcEl: srcEl, moved: false, overEl: null };
+    srcEl.setAttribute("data-dragging", "1");
+
+    var ghost = document.createElement("div");
+    ghost.className = "cal-drag-ghost";
+    ghost.textContent = label;
+    document.body.appendChild(ghost);
+    dragState.ghost = ghost;
+    positionGhost(ev);
+
+    function onMove(e) {
+      dragState.moved = true;
+      positionGhost(e);
+      var el = document.elementFromPoint(e.clientX, e.clientY);
+      var cell = el && el.closest ? el.closest(".cal-cell") : null;
+      if (dragState.overEl && dragState.overEl !== cell) dragState.overEl.classList.remove("drop-hover");
+      dragState.overEl = cell;
+      if (cell) cell.classList.add("drop-hover");
+    }
+    function onUp(e) {
+      document.removeEventListener("pointermove", onMove);
+      document.removeEventListener("pointerup", onUp);
+      finishDrag(e);
+    }
+    document.addEventListener("pointermove", onMove);
+    document.addEventListener("pointerup", onUp);
+  }
+
+  function positionGhost(ev) {
+    if (!dragState || !dragState.ghost) return;
+    dragState.ghost.style.left = ev.clientX + "px";
+    dragState.ghost.style.top = ev.clientY + "px";
+  }
+
+  function finishDrag(ev) {
+    var ds = dragState; dragState = null;
+    if (!ds) return;
+    if (ds.ghost && ds.ghost.parentNode) ds.ghost.parentNode.removeChild(ds.ghost);
+    if (ds.overEl) ds.overEl.classList.remove("drop-hover");
+    if (ds.srcEl) setTimeout(function () { ds.srcEl.removeAttribute("data-dragging"); }, 0);
+    if (!ds.moved) return; // war nur ein Klick/Tippen
+
+    var el = document.elementFromPoint(ev.clientX, ev.clientY);
+    var cell = el && el.closest ? el.closest(".cal-cell") : null;
+    if (cell) {
+      var toIso = cell.getAttribute("data-date");
+      if (ds.fromIso && ds.fromIso !== toIso) unassignDay(ds.fromIso); // umplanen
+      assignTemplateToDay(toIso, ds.tplId);
+      return;
+    }
+    // Außerhalb aller Tage fallen gelassen: wenn Quelle ein geplanter Tag war
+    // -> Planung entfernen.
+    if (ds.fromIso) unassignDay(ds.fromIso);
+  }
+
+  function makeDropTarget(cell) {
+    // Drop-Handling läuft über document-Pointerup (elementFromPoint); hier nur
+    // ein Klick auf die leere Zelle = nichts (geplanter Chip hat eigenen Click).
+  }
+
+  function wireCalendarControls() {
+    if (!els.calPrev) return;
+    els.calPrev.addEventListener("click", function () { calShift(-1); });
+    els.calNext.addEventListener("click", function () { calShift(1); });
+    els.calToday.addEventListener("click", function () { calAnchor = new Date(); calAnchor.setHours(0, 0, 0, 0); renderCalendar(); });
+    document.querySelectorAll(".cal-view-btn").forEach(function (b) {
+      b.addEventListener("click", function () { calView = b.getAttribute("data-view") === "week" ? "week" : "month"; renderCalendar(); });
+    });
+  }
+
+  function calShift(dir) {
+    calEnsureAnchor();
+    if (calView === "week") calAnchor.setDate(calAnchor.getDate() + dir * 7);
+    else calAnchor.setMonth(calAnchor.getMonth() + dir);
+    renderCalendar();
+  }
+
   function renameTemplate(tpl) {
     modalConfirm({ title: "Vorlage umbenennen", prompt: true, value: tpl.name, okText: "Speichern" }).then(function (val) {
       if (val == null) return;
@@ -2014,12 +2384,18 @@
     modalConfirm({ title: "Vorlage löschen?", message: "„" + tpl.name + "“ wird gelöscht. Gespeicherte Trainings bleiben erhalten.", okText: "Löschen", danger: true }).then(function (ok) {
       if (!ok) return;
       var idx = state.templates.indexOf(tpl);
+      // Geplante Kalendertage dieser Vorlage merken (für Undo) und entfernen.
+      var removedDays = [];
+      Object.keys(state.schedule).forEach(function (iso) {
+        if (state.schedule[iso] === tpl.id) { removedDays.push(iso); delete state.schedule[iso]; }
+      });
       state.templates = state.templates.filter(function (t) { return t.id !== tpl.id; });
-      saveState(); renderTemplates(); renderWorkout();
+      saveState(); renderTemplates(); renderWorkout(); renderCalendar();
       snackbar("Vorlage gelöscht.", function () {
         if (idx < 0) idx = state.templates.length;
         state.templates.splice(idx, 0, tpl);
-        saveState(); renderTemplates(); renderWorkout();
+        removedDays.forEach(function (iso) { state.schedule[iso] = tpl.id; });
+        saveState(); renderTemplates(); renderWorkout(); renderCalendar();
       });
     });
   }
@@ -2708,6 +3084,7 @@
     fillSettings();
     renderWorkout();
     renderTemplates();
+    renderCalendar();
     renderExercises();
     renderHistory();
     renderStats();
@@ -2963,6 +3340,8 @@
       "planGenerateBtn:plan-generate-btn", "planPanel:plan-panel", "planEquipment:plan-equipment",
       "planDays:plan-days", "planSplit:plan-split", "planFocus:plan-focus", "planPerday:plan-perday",
       "planPreview:plan-preview", "planCreateBtn:plan-create-btn", "planCancelBtn:plan-cancel-btn",
+      "calendarGrid:calendar-grid", "calPeriod:cal-period", "calPrev:cal-prev", "calNext:cal-next",
+      "calToday:cal-today", "calTemplateChips:cal-template-chips", "streakBanner:streak-banner",
       "focusOverlay:focus-overlay", "focusExitBtn:focus-exit-btn", "focusProgress:focus-progress",
       "focusSet:focus-set", "focusRest:focus-rest", "focusFinish:focus-finish",
       "focusExerciseName:focus-exercise-name", "focusSetline:focus-setline", "focusTarget:focus-target",
@@ -3027,6 +3406,9 @@
 
     // Plan-Generator
     wirePlanGenerator();
+
+    // Kalender
+    wireCalendarControls();
 
     // Fokus-Modus (#4)
     els.focusExitBtn.addEventListener("click", exitFocusMode);
@@ -3158,6 +3540,8 @@
       workoutSubRegions: workoutSubRegions, normalizeSubRegions: normalizeSubRegions, subRegionsOf: subRegionsOf, SUBREGIONS: SUBREGIONS,
       templateSubRegions: templateSubRegions, templateMuscles: templateMuscles,
       planFromOptions: planFromOptions, splitsForDays: splitsForDays, PLAN_MUSCLES: PLAN_MUSCLES,
+      normalizeSchedule: normalizeSchedule, isValidIso: isValidIso,
+      computeStreak: computeStreak, dayEntries: dayEntries,
       syncDecision: syncDecision, stateHasData: stateHasData,
       clampInt: clampInt, toNum: toNum, escapeHtml: escapeHtml, formatClock: formatClock,
       MUSCLES: MUSCLES, EQUIPMENT: EQUIPMENT,

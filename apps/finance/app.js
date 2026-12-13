@@ -395,6 +395,44 @@ function applyRecurring(todayStr) {
   return added;
 }
 
+// VORSCHAU: künftige Dauerauftrags-Vorkommen NACH `todayStr` bis einschließlich
+// `untilStr` (z. B. Zyklusende). Rein rechnerisch — werden NICHT gespeichert, erst
+// am echten Fälligkeitstag via applyRecurring. Markiert mit planned:true.
+function projectedPostings(recurring, todayStr, untilStr) {
+  const out = [];
+  (recurring || []).forEach((rec) => {
+    if (!rec || rec.active === false) return;
+    const stepMonths = INTERVALS[rec.interval].months;
+    // Ab dem Monat nach lastPosted (oder Startmonat) vorwärts bis untilStr.
+    let ym = rec.lastPosted ? shiftMonth(monthOf(rec.lastPosted), stepMonths) : monthOf(rec.startDate);
+    let guard = 0;
+    while (guard++ < 1200) {
+      const dateStr = dateInMonth(ym, rec.dayOfMonth);
+      if (dateStr > untilStr) break;
+      // nur echte Zukunft (nach heute) und ab Startdatum
+      if (dateStr > todayStr && dateStr >= rec.startDate) {
+        out.push({
+          id: "proj-" + rec.id + "-" + dateStr,
+          accountId: rec.accountId, type: rec.type, amount: rec.amount,
+          category: rec.category, note: rec.note, date: dateStr,
+          createdAt: 0, recurringId: rec.id, planned: true,
+        });
+      }
+      ym = shiftMonth(ym, stepMonths);
+    }
+  });
+  return out;
+}
+
+// Reale Buchungen im Zyklus + projizierte künftige Dauerauftrags-Vorkommen,
+// die noch im Zyklus liegen (für Anzeige UND Berechnung).
+function cycleTransactions(txs, recurring, bounds, todayStr) {
+  const real = txInCycle(txs, bounds);
+  const proj = projectedPostings(recurring, todayStr || todayIso(), bounds.end)
+    .filter((p) => inCycle(p.date, bounds));
+  return real.concat(proj);
+}
+
 /* ---------- Abgeleitete Werte (rein, testbar) ---------- */
 function txInCycle(txs, bounds) { return (txs || []).filter((t) => inCycle(t.date, bounds)); }
 function txForAccount(txs, accId) { return !accId ? (txs || []) : (txs || []).filter((t) => t.accountId === accId); }
@@ -417,15 +455,46 @@ function accountBalance(accounts, txs, accId) {
 function totalBalance(accounts, txs) {
   return (accounts || []).reduce((s, a) => s + accountBalance(accounts, txs, a.id), 0);
 }
-// Zyklus-Saldo = Einkommen − Ausgaben im Zyklus, nur auf den gewählten Konten.
-function cycleBalance(txs, bounds, accountIds) {
+// Summe aller gesetzten Kategorie-Budgets (Reservierung).
+function totalReserved(categories) {
+  return (categories || []).reduce((s, c) => s + (c.type !== "income" && c.budget > 0 ? c.budget : 0), 0);
+}
+
+// NEUES Saldo-Modell ("verfügbares Geld vom Gehalt"):
+//   Saldo = Einkommen − Σ Kategorie-Budgets
+//                    − Σ Ausgaben in Kategorien OHNE Budget
+//                    − Σ Budget-Überschreitungen (Ausgabe über Topf hinaus)
+// Budgets werden voll reserviert; Ausgaben zehren erst ihren Topf, nur der
+// Überhang trifft zusätzlich den Saldo. Berücksichtigt die gewählten Konten.
+// `cycleTx` = reale + projizierte Buchungen im Zyklus (siehe cycleTransactions).
+function cycleSaldo(cycleTx, categories, accountIds) {
   const set = new Set(accountIds || []);
-  let income = 0, expense = 0;
-  txInCycle(txs, bounds).forEach((t) => {
+  const budgetOf = Object.create(null);
+  (categories || []).forEach((c) => { if (c.type !== "income" && c.budget > 0) budgetOf[c.id] = c.budget; });
+
+  let income = 0;
+  const spentByCat = Object.create(null);
+  let expenseNoBudget = 0;
+
+  (cycleTx || []).forEach((t) => {
     if (set.size && !set.has(t.accountId)) return;
-    if (t.type === "income") income += t.amount; else expense += t.amount;
+    if (t.type === "income") { income += t.amount; return; }
+    if (budgetOf[t.category] != null) spentByCat[t.category] = (spentByCat[t.category] || 0) + t.amount;
+    else expenseNoBudget += t.amount;
   });
-  return income - expense;
+
+  // Reserviert: alle Budgets der gewählten Konten? Budgets sind global (nicht
+  // konto-gebunden), daher voll reservieren, unabhängig von der Konten-Auswahl.
+  const reserved = Object.keys(budgetOf).reduce((s, id) => s + budgetOf[id], 0);
+
+  // Überschreitungen je budgetierter Kategorie.
+  let overflow = 0;
+  Object.keys(budgetOf).forEach((id) => {
+    const over = (spentByCat[id] || 0) - budgetOf[id];
+    if (over > 0) overflow += over;
+  });
+
+  return income - reserved - expenseNoBudget - overflow;
 }
 
 /* ====================================================================
@@ -513,13 +582,22 @@ function renderAccountsHome() {
   $("#accounts-home").hidden = false;
   $("#account-detail").hidden = true;
 
-  // Zyklus-Saldo (nur gewählte Konten, Einkommen − Ausgaben im Zyklus).
-  const bal = cycleBalance(state.transactions, cycle, state.settings.balanceAccountIds);
+  // Zyklus-Saldo (Reservierungs-Modell, inkl. projizierter künftiger Buchungen).
+  const cycleTx = cycleTransactions(state.transactions, state.recurring, cycle);
+  const bal = cycleSaldo(cycleTx, state.categories, state.settings.balanceAccountIds);
   const balEl = $("#cycle-balance");
   balEl.textContent = formatSigned(bal);
   balEl.classList.toggle("neg", bal < 0);
   balEl.classList.toggle("pos", bal > 0);
   $("#cycle-range").textContent = cycleLabel(cycle);
+
+  // Reserviert durch Budgets (Erklärung des Saldos).
+  const reserved = totalReserved(state.categories);
+  const resEl = $("#cycle-reserved");
+  if (resEl) {
+    if (reserved > 0) { resEl.textContent = "davon " + formatCents(reserved) + " für Budgets reserviert"; resEl.hidden = false; }
+    else resEl.hidden = true;
+  }
 
   // Konten-Liste (minimalistisch: Name links, Saldo rechts, kein Icon)
   const list = $("#accounts-list");
@@ -532,6 +610,7 @@ function renderAccountsHome() {
       '</li>';
   }).join("");
 
+  // Gesamtsumme = reines Gesamtvermögen über alle Konten (nur Anzeige).
   $("#total-balance").textContent = formatCents(totalBalance(state.accounts, state.transactions));
 }
 
@@ -540,35 +619,37 @@ function renderAccountDetail() {
   $("#account-detail").hidden = false;
 
   const acc = accById(currentAccountId);
-  const accTx = txForAccount(state.transactions, currentAccountId);
+  // Reale + projizierte Buchungen dieses Kontos im Zyklus.
+  const accCycleTx = cycleTransactions(state.transactions, state.recurring, cycle)
+    .filter((t) => t.accountId === currentAccountId);
 
   $("#detail-name").textContent = acc.name;
   $("#detail-balance").textContent = formatCents(accountBalance(state.accounts, state.transactions, currentAccountId));
   $("#detail-cycle-range").textContent = cycleLabel(cycle);
 
-  const totals = cycleTotals(accTx, cycle);
-  $("#detail-income").textContent = formatCents(totals.income);
-  $("#detail-expense").textContent = formatCents(totals.expense);
+  let income = 0, expense = 0;
+  accCycleTx.forEach((t) => { if (t.type === "income") income += t.amount; else expense += t.amount; });
+  $("#detail-income").textContent = formatCents(income);
+  $("#detail-expense").textContent = formatCents(expense);
   const sEl = $("#detail-saldo");
-  sEl.textContent = formatSigned(totals.balance);
-  sEl.closest(".summary-card").classList.toggle("neg", totals.balance < 0);
-  sEl.closest(".summary-card").classList.toggle("pos", totals.balance > 0);
+  const net = income - expense;
+  sEl.textContent = formatSigned(net);
+  sEl.closest(".summary-card").classList.toggle("neg", net < 0);
+  sEl.closest(".summary-card").classList.toggle("pos", net > 0);
 
   renderBudgetOverview();
-  renderCategoryChart(accTx);
-  renderDetailTx(accTx);
+  renderCategoryChartList(accCycleTx);
+  renderDetailTxList(accCycleTx);
 }
 
-// Budget-Töpfe als Restbetrag je Zyklus (Gesamt global + je Kategorie global).
+// Budget-Töpfe je Kategorie als Restbetrag je Zyklus (inkl. projizierter Ausgaben).
 function renderBudgetOverview() {
   const card = $("#budget-card");
   const rows = [];
-  const cycleTx = txInCycle(state.transactions, cycle);
-  if (state.budget.total > 0) {
-    const spent = cycleTx.filter((t) => t.type === "expense").reduce((s, t) => s + t.amount, 0);
-    rows.push(budgetRowHtml("Gesamt", state.budget.total, spent));
-  }
-  const byCat = expenseByCategory(state.transactions, cycle);
+  // Ausgaben je Kategorie: reale + projizierte künftige Buchungen im Zyklus.
+  const cycleTx = cycleTransactions(state.transactions, state.recurring, cycle);
+  const byCat = Object.create(null);
+  cycleTx.forEach((t) => { if (t.type === "expense") byCat[t.category] = (byCat[t.category] || 0) + t.amount; });
   state.categories.forEach((c) => {
     if (c.type === "income" || !c.budget) return;
     rows.push(budgetRowHtml(c.name, c.budget, byCat[c.id] || 0));
@@ -590,9 +671,11 @@ function budgetRowHtml(name, budget, spent) {
     '<div class="bar-track"><div class="bar-fill ' + cls + '" style="width:' + restPct + '%"></div></div>' +
     '</div>';
 }
-function renderCategoryChart(accTx) {
+// Chart aus bereits gefilterten Buchungen (reale + projizierte).
+function renderCategoryChartList(cycleTx) {
   const wrap = $("#category-chart");
-  const map = expenseByCategory(accTx, cycle);
+  const map = Object.create(null);
+  (cycleTx || []).forEach((t) => { if (t.type === "expense") map[t.category] = (map[t.category] || 0) + t.amount; });
   const rows = Object.keys(map).map((id) => ({ id, amount: map[id] })).sort((a, b) => b.amount - a.amount);
   if (!rows.length) { wrap.innerHTML = '<p class="empty muted">Keine Ausgaben in diesem Zyklus.</p>'; return; }
   const max = rows[0].amount;
@@ -603,11 +686,11 @@ function renderCategoryChart(accTx) {
       '<span class="c-amount">' + escapeHtml(formatCents(r.amount)) + '</span></div>';
   }).join("");
 }
-function renderDetailTx(accTx) {
+function renderDetailTxList(cycleTx) {
   const ul = $("#detail-tx-list");
   const empty = $("#detail-tx-empty");
   const q = txFilter.trim().toLowerCase();
-  let rows = txInCycle(accTx, cycle).slice().sort(sortTx);
+  let rows = (cycleTx || []).slice().sort(sortTx);
   if (q) rows = rows.filter((t) => catName(t.category).toLowerCase().includes(q) || (t.note || "").toLowerCase().includes(q));
   if (!rows.length) {
     ul.innerHTML = ""; empty.hidden = false;
@@ -615,7 +698,7 @@ function renderDetailTx(accTx) {
     return;
   }
   empty.hidden = true;
-  ul.innerHTML = rows.map((t) => txItemHtml(t, true, false)).join("");
+  ul.innerHTML = rows.map((t) => txItemHtml(t, !t.planned, false)).join("");
 }
 
 /* ---------- Buchungs-Item ---------- */
@@ -627,12 +710,14 @@ function txItemHtml(t, withActions, showAccount) {
   const meta = [escapeHtml(dateLabel)];
   if (showAccount) meta.push(escapeHtml(accName(t.accountId)));
   if (t.note) meta.push(escapeHtml(t.note));
-  if (t.recurringId) meta.push('<span class="tx-tag" title="Aus Dauerauftrag">🔁</span>');
-  const actions = withActions
+  if (t.planned) meta.push('<span class="tx-tag" title="Geplant (Dauerauftrag, noch nicht gebucht)">📅 geplant</span>');
+  else if (t.recurringId) meta.push('<span class="tx-tag" title="Aus Dauerauftrag">🔁</span>');
+  // Geplante (projizierte) Buchungen sind nicht editier-/löschbar (noch nicht gebucht).
+  const actions = (withActions && !t.planned)
     ? '<div class="tx-actions"><button type="button" class="edit" data-edit="' + escapeHtml(t.id) + '" title="Bearbeiten" aria-label="Buchung bearbeiten">✎</button>' +
       '<button type="button" class="del" data-del="' + escapeHtml(t.id) + '" title="Löschen" aria-label="Buchung löschen">🗑</button></div>'
     : "";
-  return '<li class="tx-item ' + (isIncome ? "income" : "expense") + '">' +
+  return '<li class="tx-item ' + (isIncome ? "income" : "expense") + (t.planned ? " planned" : "") + '">' +
     '<div class="tx-main"><div class="tx-cat">' + escapeHtml(catName(t.category)) + '</div>' +
     '<div class="tx-meta">' + meta.join('<span aria-hidden="true">·</span>') + '</div></div>' +
     '<span class="tx-amount ' + (isIncome ? "income" : "expense") + '">' + sign + escapeHtml(formatCents(t.amount)) + '</span>' +
@@ -648,14 +733,14 @@ function renderTransactions() {
   const ul = $("#tx-list");
   const empty = $("#tx-empty");
   const q = txFilter.trim().toLowerCase();
-  let rows = txInCycle(state.transactions, cycle).slice().sort(sortTx);
+  let rows = cycleTransactions(state.transactions, state.recurring, cycle).slice().sort(sortTx);
   if (q) rows = rows.filter((t) => catName(t.category).toLowerCase().includes(q) || accName(t.accountId).toLowerCase().includes(q) || (t.note || "").toLowerCase().includes(q));
   if (!rows.length) {
     ul.innerHTML = ""; empty.hidden = false;
     empty.textContent = q ? "Keine Treffer." : "Keine Buchungen in diesem Zyklus.";
   } else {
     empty.hidden = true;
-    ul.innerHTML = rows.map((t) => txItemHtml(t, true, true)).join("");
+    ul.innerHTML = rows.map((t) => txItemHtml(t, !t.planned, true)).join("");
   }
   $("#tx-list-range").textContent = cycleLabel(cycle);
 }
@@ -932,8 +1017,6 @@ function deleteAccount(id) {
    ==================================================================== */
 function renderBudget() {
   if (!hasDom) return;
-  const totalInput = $("#budget-total");
-  if (document.activeElement !== totalInput) totalInput.value = state.budget.total ? (state.budget.total / 100).toFixed(2).replace(".", ",") : "";
   const ul = $("#budget-cat-list");
   ul.innerHTML = state.categories.map((c) => {
     const isExpense = c.type !== "income";
@@ -1086,12 +1169,7 @@ function init() {
   $("#rec-type-expense").addEventListener("click", () => setRecFormType("expense"));
   $("#rec-type-income").addEventListener("click", () => setRecFormType("income"));
 
-  // Budget
-  $("#budget-total").addEventListener("change", (e) => {
-    const cents = parseAmount(e.target.value);
-    state.budget.total = (!e.target.value.trim() || cents == null) ? 0 : cents;
-    saveState(); renderDashboard();
-  });
+  // Budget (nur noch Töpfe je Kategorie; Saldo-wirksam)
   $("#budget-cat-list").addEventListener("change", (e) => {
     const input = e.target.closest("[data-cat-budget]");
     if (!input) return;
@@ -1100,6 +1178,7 @@ function init() {
     const cents = parseAmount(input.value);
     c.budget = (!input.value.trim() || cents == null) ? 0 : cents;
     saveState();
+    renderDashboard(); // Saldo hängt jetzt an den Budgets
   });
   $("#cat-add-form").addEventListener("submit", (e) => {
     e.preventDefault();
@@ -1205,7 +1284,8 @@ if (typeof module !== "undefined" && module.exports) {
     isoOf, isValidIso, monthOf, monthLabel, shiftMonth, lastDayOfMonth, dateInMonth, daysBetween, addDaysIso,
     nominalPayDate, cycleStartForMonth, cycleBounds, shiftCycle, cycleLabel, inCycle,
     txInCycle, txForAccount, cycleTotals, expenseByCategory,
-    accountBalance, totalBalance, cycleBalance,
+    accountBalance, totalBalance,
+    totalReserved, cycleSaldo, projectedPostings, cycleTransactions,
     duePostings, sanitizeHexColor,
     escapeHtml, uid, INTERVALS, PAY_WINDOW,
   };

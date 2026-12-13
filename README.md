@@ -86,10 +86,16 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   **Gehalts-Zyklus:** der Zeitraum für Saldo und Budget läuft **von Gehalt zu Gehalt**
   statt nach Kalendermonat. Der Gehaltstag ist ein Richtwert — kommt das Gehalt
   (Einnahme in der gewählten Gehalts-Kategorie) bis zu 5 Tage früher, startet der
-  Zyklus an diesem Tag. Die Übersicht zeigt oben den **Saldo** (Einkommen − Ausgaben
-  im Zyklus) über frei in den Einstellungen **wählbare Konten**.
-  **Budget als Topf** je Zyklus (gesamt und/oder je Kategorie): von dem festen Betrag
-  werden Ausgaben abgezogen — angezeigt wird der **verbleibende Rest**, Reset je Zyklus.
+  Zyklus an diesem Tag. **Zukünftige Buchungen** im laufenden Zyklus (manuell datiert
+  oder als Dauerauftrags-Vorschau, als „📅 geplant" markiert) werden angezeigt und in
+  Saldo/Budget eingerechnet.
+  **Verfügbar-Saldo** (Reservierungs-Modell, über frei wählbare Konten): Das Gehalt
+  gilt als verfügbares Geld, von dem alle geplanten Ausgaben abgehen. Jedes
+  **Kategorie-Budget wird sofort voll reserviert** (vom Saldo abgezogen); Ausgaben
+  zehren zuerst ihren Topf, nur der **Überhang** verringert zusätzlich den Saldo.
+  Ausgaben in Kategorien ohne Budget gehen direkt ab. So überschreitet man das Gehalt
+  nicht und der Kontostand wächst. Das **Gesamtvermögen** (Summe aller Konten) wird
+  separat als reine Anzeige geführt.
   Navigation **Übersicht · Buchungen (inkl. Daueraufträge) · Budget · Einstellungen**
   (Konten-Verwaltung in den Einstellungen). Eigenes **Teal/Smaragd-Farbschema** zur
   Abgrenzung von den anderen Apps. Dazu Suche, Bearbeiten/Löschen mit **Rückgängig**,

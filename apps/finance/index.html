@@ -56,17 +56,18 @@
           <button id="cycle-next" class="icon-btn" title="Nächster Zyklus" aria-label="Nächster Zyklus">›</button>
         </div>
 
-        <!-- Saldo (Einkommen − Ausgaben im Zyklus, gewählte Konten) -->
+        <!-- Saldo = verfügbares Geld vom Gehalt (Einkommen − Budgets − Rest-Ausgaben) -->
         <div class="saldo-block">
-          <span class="saldo-label">Saldo</span>
+          <span class="saldo-label">Verfügbar</span>
           <span class="saldo-value" id="cycle-balance">0,00 €</span>
+          <span class="saldo-reserved" id="cycle-reserved" hidden></span>
         </div>
 
         <h3 class="section-head">Konten</h3>
         <ul id="accounts-list" class="acc-list"></ul>
 
         <div class="total-line">
-          <span class="total-label">Gesamtsumme</span>
+          <span class="total-label">Gesamtvermögen</span>
           <span class="total-value" id="total-balance">0,00 €</span>
         </div>
       </div>
@@ -171,9 +172,8 @@
     <!-- BUDGET -->
     <section id="budget" class="tab-panel" role="tabpanel" aria-labelledby="tab-budget" tabindex="0" hidden>
       <div class="card">
-        <h3>Budget (Topf je Zyklus)</h3>
-        <p class="muted">Ein fester Betrag pro Gehalts-Zyklus. Jede Ausgabe wird abgezogen; in der Übersicht siehst du den <strong>verbleibenden Rest</strong>. Die Töpfe setzen sich mit jedem neuen Zyklus zurück.</p>
-        <label class="field"><span>Gesamtbudget pro Zyklus (€)</span><input type="text" inputmode="decimal" id="budget-total" placeholder="z. B. 800" /></label>
+        <h3>Budgets je Kategorie</h3>
+        <p class="muted">Lege je Kategorie einen festen Betrag pro Gehalts-Zyklus fest (z. B. 300 € Lebensmittel). Das Budget wird <strong>sofort vom Verfügbar-Saldo reserviert</strong>. Ausgaben zehren zuerst ihren Topf — erst was darüber hinausgeht, verringert zusätzlich den Saldo. So planst du Fixkosten und variable Kosten vom Gehalt ein; der Kontostand (Gesamtsumme) wächst, solange du im Rahmen bleibst.</p>
       </div>
       <div class="card">
         <div class="list-head"><h3>Kategorien &amp; Töpfe</h3></div>

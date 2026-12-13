@@ -254,18 +254,67 @@ eq(app.nominalPayDate("2026-02", 31), "2026-02-28", "nominalPayDate: Tag 31 im F
   eq(app.inCycle("2026-12-28", prev), false, "inCycle: Datum ausserhalb");
 }
 
-/* ---- cycleBalance: nur gewählte Konten, Einkommen − Ausgaben ---- */
+/* ================= Budget-Saldo-Modell (Reservierung) ================= */
 {
-  const bounds = { start: "2026-12-01", end: "2026-12-31" };
-  const txs2 = [
-    { accountId: "a1", type: "income", amount: 200000, date: "2026-12-01" },
-    { accountId: "a1", type: "expense", amount: 50000, date: "2026-12-10" },
-    { accountId: "a2", type: "expense", amount: 30000, date: "2026-12-11" }, // anderes Konto
-    { accountId: "a1", type: "expense", amount: 9999, date: "2026-11-20" },  // vor Zyklus
+  // totalReserved: Summe gesetzter Kategorie-Budgets.
+  const cats = [
+    { id: "food", name: "Lebensmittel", type: "expense", budget: 5000 },
+    { id: "misc", name: "Sonstiges", type: "expense", budget: 0 },
+    { id: "sal", name: "Gehalt", type: "income", budget: 0 },
   ];
-  eq(app.cycleBalance(txs2, bounds, ["a1"]), 150000, "cycleBalance: nur a1 (200.000 − 50.000)");
-  eq(app.cycleBalance(txs2, bounds, ["a1", "a2"]), 120000, "cycleBalance: a1+a2 (− zusätzliche 30.000)");
-  eq(app.cycleBalance(txs2, bounds, []), 120000, "cycleBalance: leere Auswahl → alle Konten");
+  eq(app.totalReserved(cats), 5000, "totalReserved: nur gesetzte Ausgaben-Budgets");
+
+  // Das vom Nutzer vorgegebene Rechenbeispiel, Schritt für Schritt:
+  // Einkommen 150 €, Budget Lebensmittel 50 €.
+  const bounds = { start: "2026-12-01", end: "2026-12-31" };
+  const base = [{ accountId: "a1", type: "income", amount: 15000, category: "sal", date: "2026-12-01" }];
+
+  // (1) Start: Saldo = 150 − 50 (reserviert) = 100 €.
+  eq(app.cycleSaldo(base, cats, ["a1"]), 10000, "Saldo-Modell: Start 150 − 50 reserviert = 100 €");
+
+  // (2) Ausgabe Lebensmittel 10 € → Budget zehrt, Saldo bleibt 100 €.
+  const step2 = base.concat([{ accountId: "a1", type: "expense", amount: 1000, category: "food", date: "2026-12-05" }]);
+  eq(app.cycleSaldo(step2, cats, ["a1"]), 10000, "Saldo-Modell: 10 € Lebensmittel zehrt Budget → Saldo 100 €");
+
+  // (3) Weitere Ausgabe 45 € (zusammen 55 €) → 5 € über Budget → Saldo 95 €.
+  const step3 = step2.concat([{ accountId: "a1", type: "expense", amount: 4500, category: "food", date: "2026-12-06" }]);
+  eq(app.cycleSaldo(step3, cats, ["a1"]), 9500, "Saldo-Modell: 55 € gesamt → 5 € über Budget → Saldo 95 €");
+
+  // Ausgabe in Kategorie OHNE Budget geht direkt vom Saldo ab.
+  const noBudget = base.concat([{ accountId: "a1", type: "expense", amount: 2000, category: "misc", date: "2026-12-07" }]);
+  eq(app.cycleSaldo(noBudget, cats, ["a1"]), 8000, "Saldo-Modell: Ausgabe ohne Budget direkt vom Saldo (100 − 20)");
+
+  // Konto-Auswahl wirkt (nur a1 zählt; a2-Buchung ignoriert).
+  const withOther = step3.concat([{ accountId: "a2", type: "expense", amount: 99999, category: "misc", date: "2026-12-08" }]);
+  eq(app.cycleSaldo(withOther, cats, ["a1"]), 9500, "Saldo-Modell: Konten-Auswahl filtert fremdes Konto");
+  // Budgets werden aber IMMER voll reserviert (global), unabhängig von der Auswahl.
+}
+
+/* ================= Projektion künftiger Buchungen ================= */
+{
+  // Monatlicher Dauerauftrag, Tag 20; heute 2026-12-05; Zyklusende 2026-12-31.
+  // → Vorkommen 2026-12-20 liegt in der Zukunft UND im Zyklus → projiziert.
+  const rec = [{ id: "r1", accountId: "a1", type: "expense", amount: 2000, category: "abo",
+    interval: "monthly", dayOfMonth: 20, startDate: "2026-01-20", lastPosted: "2026-11-20", active: true }];
+  const proj = app.projectedPostings(rec, "2026-12-05", "2026-12-31");
+  eq(proj.map((p) => p.date), ["2026-12-20"], "projectedPostings: künftiges Vorkommen im Fenster");
+  eq(proj[0].planned, true, "projectedPostings: als geplant markiert");
+
+  // Vergangenes Vorkommen (≤ heute) wird NICHT projiziert (das macht applyRecurring).
+  eq(app.projectedPostings(rec, "2026-12-25", "2026-12-31").length, 0, "projectedPostings: nichts, wenn Tag schon vorbei");
+
+  // cycleTransactions mischt real + projiziert.
+  const bounds = { start: "2026-12-01", end: "2026-12-31" };
+  const real = [{ id: "t1", accountId: "a1", type: "expense", amount: 500, category: "food", date: "2026-12-03" }];
+  const merged = app.cycleTransactions(real, rec, bounds, "2026-12-05");
+  eq(merged.length, 2, "cycleTransactions: 1 real + 1 projiziert");
+  ok(merged.some((t) => t.planned) && merged.some((t) => !t.planned), "cycleTransactions: enthält beide Arten");
+
+  // Projizierte Buchungen zählen in den Saldo mit.
+  const cats = [{ id: "sal", name: "Gehalt", type: "income", budget: 0 }, { id: "abo", name: "Abo", type: "expense", budget: 0 }];
+  const txs = [{ accountId: "a1", type: "income", amount: 10000, category: "sal", date: "2026-12-01" }];
+  const cyc = app.cycleTransactions(txs, rec, bounds, "2026-12-05");
+  eq(app.cycleSaldo(cyc, cats, ["a1"]), 8000, "Saldo: projizierte 20 € Abo zählen mit (100 − 20)");
 }
 
 /* ---- escapeHtml ---- */

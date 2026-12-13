@@ -1,5 +1,5 @@
 /* Simple offline cache for the Finance Tracker PWA. Bump CACHE on each release. */
-const CACHE = "finance-tracker-v3";
+const CACHE = "finance-tracker-v4";
 
 // Eigene Assets (same-origin) — werden beim Install vorab gecacht.
 // Diese App ist rein lokal (kein Sync), daher keine Fremd-Skripte.

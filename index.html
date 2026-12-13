@@ -487,21 +487,36 @@
       var balSet = {}; balanceAccIds.forEach(function (id) { balSet[id] = true; });
       var useAll = balanceAccIds.length === 0;
 
-      var income = 0, expense = 0;
+      // Budget je Kategorie (Reservierungs-Modell für den Saldo).
+      var categories = Array.isArray(data.categories) ? data.categories : [];
+      var budgetOf = {};
+      categories.forEach(function (c) { if (c && c.type !== "income" && Math.round(Number(c.budget)) > 0) budgetOf[c.id] = Math.round(Number(c.budget)); });
+      var reserved = 0; Object.keys(budgetOf).forEach(function (id) { reserved += budgetOf[id]; });
+
+      // Buchungen im Zyklus (gewählte Konten): Einkommen, Ausgaben je Kategorie,
+      // Ausgaben ohne Budget. Projizierte Dauerauftrags-Vorkommen werden hier
+      // bewusst NICHT nachgebildet (Mini-Stats bleiben schlank; die App rechnet voll).
+      var income = 0, spentByCat = {}, expenseNoBudget = 0;
       txs.forEach(function (t) {
         if (!t || typeof t.date !== "string" || t.date < start || t.date > end) return;
         if (!useAll && !balSet[t.accountId]) return;
         var amt = Math.round(Number(t.amount)) || 0;
         if (amt <= 0) return;
-        if (t.type === "income") income += amt; else expense += amt;
+        if (t.type === "income") { income += amt; return; }
+        if (budgetOf[t.category] != null) spentByCat[t.category] = (spentByCat[t.category] || 0) + amt;
+        else expenseNoBudget += amt;
       });
+      var overflow = 0;
+      Object.keys(budgetOf).forEach(function (id) { var o = (spentByCat[id] || 0) - budgetOf[id]; if (o > 0) overflow += o; });
+      var saldo = income - reserved - expenseNoBudget - overflow;
+
+      var hadActivity = income > 0 || expenseNoBudget > 0 || Object.keys(spentByCat).length > 0;
 
       var bits = [];
 
-      // (1) Zyklus-Saldo (Einkommen − Ausgaben, gewählte Konten).
-      var balance = income - expense;
-      if (income || expense) {
-        bits.push("Saldo " + (balance < 0 ? "−" : "+") + fmt(Math.abs(balance)));
+      // (1) Verfügbar-Saldo (Reservierungs-Modell).
+      if (hadActivity || reserved > 0) {
+        bits.push("verfügbar " + (saldo < 0 ? "−" : "+") + fmt(Math.abs(saldo)));
       }
 
       // (2) Gesamtvermögen über alle Konten (Startsaldo + alle Buchungen).
@@ -515,12 +530,6 @@
           total += t.type === "income" ? amt : -amt;
         });
         bits.push("gesamt " + (total < 0 ? "−" : "") + fmt(Math.abs(total)));
-      }
-
-      // (3) Budget-Auslastung je Zyklus (nur wenn Gesamtbudget gesetzt + Ausgaben).
-      var budgetTotal = data.budget && Math.round(Number(data.budget.total));
-      if (budgetTotal > 0 && expense > 0) {
-        bits.push("Budget " + Math.round((expense / budgetTotal) * 100) + " %");
       }
 
       if (!bits.length) return;           // nichts Sinnvolles → Kachel unverändert

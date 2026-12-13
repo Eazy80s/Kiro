@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="104" fill="#4f46e5"/>
+  <g fill="#ffffff">
+    <!-- coin / euro -->
+    <circle cx="256" cy="256" r="150" fill="none" stroke="#ffffff" stroke-width="30"/>
+    <path d="M300 196 C286 182 266 174 246 174 C206 174 176 208 176 256 C176 304 206 338 246 338 C266 338 286 330 300 316" fill="none" stroke="#ffffff" stroke-width="30" stroke-linecap="round"/>
+    <rect x="168" y="238" width="104" height="24" rx="12"/>
+    <rect x="168" y="278" width="88" height="24" rx="12"/>
+  </g>
+</svg>

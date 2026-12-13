@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>Finanz-Tracker</title>
+
+  <!-- Installierbare Web-App (zum Home-Bildschirm hinzufügen auf dem iPhone) -->
+  <link rel="manifest" href="manifest.webmanifest" />
+  <meta name="theme-color" content="#4f46e5" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Finanz-Tracker" />
+  <link rel="apple-touch-icon" href="icon-180.png" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+
+  <link rel="stylesheet" href="styles.css" />
+  <script>
+    // Theme früh setzen, damit es beim Laden nicht kurz hell aufblitzt.
+    // Gleicher Schlüssel wie die anderen Apps -> einheitliches Theme im Hub.
+    (function () {
+      try {
+        var t = localStorage.getItem("study-tracker-theme") || "auto";
+        var dark = t === "dark" || (t === "auto" && window.matchMedia &&
+          window.matchMedia("(prefers-color-scheme: dark)").matches);
+        document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      } catch (e) {}
+    })();
+  </script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <a class="app-back" href="../../index.html" title="Zurück zum Startmenü" aria-label="Zurück zum Startmenü">
+        <span aria-hidden="true">←</span> Apps
+      </a>
+      <h1 class="brand">💰 Finanz-<br />Tracker</h1>
+      <nav class="tabs" role="tablist" aria-label="Hauptbereiche">
+        <button id="tab-dashboard" class="tab-btn active" data-tab="dashboard" role="tab" aria-selected="true" aria-controls="dashboard">Übersicht</button>
+        <button id="tab-transactions" class="tab-btn" data-tab="transactions" role="tab" aria-selected="false" aria-controls="transactions">Buchungen</button>
+        <button id="tab-budget" class="tab-btn" data-tab="budget" role="tab" aria-selected="false" aria-controls="budget">Budget</button>
+        <button id="tab-settings" class="tab-btn" data-tab="settings" role="tab" aria-selected="false" aria-controls="settings">Einstellungen</button>
+      </nav>
+    </aside>
+
+    <main>
+    <!-- ÜBERSICHT -->
+    <section id="dashboard" class="tab-panel active" role="tabpanel" aria-labelledby="tab-dashboard" tabindex="0">
+      <div class="month-nav">
+        <button id="month-prev" class="icon-btn" title="Vorheriger Monat" aria-label="Vorheriger Monat">‹</button>
+        <h2 id="month-label" class="month-label">Monat</h2>
+        <button id="month-next" class="icon-btn" title="Nächster Monat" aria-label="Nächster Monat">›</button>
+      </div>
+
+      <div class="summary-grid">
+        <div class="summary-card income">
+          <span class="summary-label">Einnahmen</span>
+          <span class="summary-value" id="sum-income">0,00 €</span>
+        </div>
+        <div class="summary-card expense">
+          <span class="summary-label">Ausgaben</span>
+          <span class="summary-value" id="sum-expense">0,00 €</span>
+        </div>
+        <div class="summary-card balance">
+          <span class="summary-label">Saldo</span>
+          <span class="summary-value" id="sum-balance">0,00 €</span>
+        </div>
+      </div>
+
+      <!-- Monatsbudget-Fortschritt (nur wenn ein Budget gesetzt ist) -->
+      <div id="budget-card" class="card budget-overview" hidden></div>
+
+      <!-- Ausgaben je Kategorie (Balken) -->
+      <div class="card">
+        <h3>Ausgaben nach Kategorie</h3>
+        <div id="category-chart" class="cat-chart"></div>
+      </div>
+
+      <!-- Letzte Buchungen -->
+      <div class="card">
+        <h3>Letzte Buchungen</h3>
+        <ul id="recent-list" class="tx-list"></ul>
+      </div>
+    </section>
+
+    <!-- BUCHUNGEN -->
+    <section id="transactions" class="tab-panel" role="tabpanel" aria-labelledby="tab-transactions" tabindex="0" hidden>
+      <div class="card">
+        <h3 id="tx-form-title">Neue Buchung</h3>
+        <form id="tx-form" class="tx-form" autocomplete="off">
+          <input type="hidden" id="tx-id" />
+          <div class="seg" role="group" aria-label="Art der Buchung">
+            <button type="button" class="seg-btn active" id="tx-type-expense" data-type="expense">Ausgabe</button>
+            <button type="button" class="seg-btn" id="tx-type-income" data-type="income">Einnahme</button>
+          </div>
+
+          <div class="field-row">
+            <label class="field">
+              <span>Betrag (€)</span>
+              <input type="text" inputmode="decimal" id="tx-amount" placeholder="z. B. 12,50" required />
+            </label>
+            <label class="field">
+              <span>Datum</span>
+              <input type="date" id="tx-date" required />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Kategorie</span>
+            <select id="tx-category"></select>
+          </label>
+
+          <label class="field">
+            <span>Notiz (optional)</span>
+            <input type="text" id="tx-note" maxlength="120" placeholder="z. B. Wocheneinkauf" />
+          </label>
+
+          <div class="form-actions">
+            <button type="submit" class="primary-btn" id="tx-submit">Hinzufügen</button>
+            <button type="button" class="ghost-btn" id="tx-cancel" hidden>Abbrechen</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <div class="list-head">
+          <h3>Alle Buchungen</h3>
+          <input type="search" id="tx-search" class="search" placeholder="Suchen …" aria-label="Buchungen durchsuchen" />
+        </div>
+        <ul id="tx-list" class="tx-list"></ul>
+        <p id="tx-empty" class="muted empty" hidden>Noch keine Buchungen in diesem Monat.</p>
+      </div>
+    </section>
+
+    <!-- BUDGET -->
+    <section id="budget" class="tab-panel" role="tabpanel" aria-labelledby="tab-budget" tabindex="0" hidden>
+      <div class="card">
+        <h3>Monatsbudget</h3>
+        <p class="muted">Lege ein Gesamtbudget für Ausgaben pro Monat fest. Optional kannst du je Kategorie ein eigenes Limit setzen.</p>
+        <label class="field">
+          <span>Gesamtbudget pro Monat (€)</span>
+          <input type="text" inputmode="decimal" id="budget-total" placeholder="z. B. 800" />
+        </label>
+      </div>
+
+      <div class="card">
+        <div class="list-head">
+          <h3>Kategorien</h3>
+        </div>
+        <ul id="budget-cat-list" class="budget-cat-list"></ul>
+        <form id="cat-add-form" class="cat-add" autocomplete="off">
+          <input type="text" id="cat-add-name" maxlength="30" placeholder="Neue Kategorie" aria-label="Name der neuen Kategorie" />
+          <button type="submit" class="primary-btn">Hinzufügen</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- EINSTELLUNGEN -->
+    <section id="settings" class="tab-panel" role="tabpanel" aria-labelledby="tab-settings" tabindex="0" hidden>
+      <div class="card">
+        <h3>Darstellung</h3>
+        <label class="field">
+          <span>Design</span>
+          <select id="theme-select">
+            <option value="auto">Automatisch (Systemeinstellung)</option>
+            <option value="light">Hell</option>
+            <option value="dark">Dunkel</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="card">
+        <h3>Daten</h3>
+        <p class="muted">Alle Daten liegen nur lokal in diesem Browser. Für Backup oder Übertragung auf ein anderes Gerät nutze Export/Import.</p>
+        <div class="form-actions">
+          <button type="button" class="ghost-btn" id="data-export">Exportieren (.json)</button>
+          <button type="button" class="ghost-btn" id="data-import">Importieren</button>
+          <input type="file" id="data-import-file" accept="application/json,.json" hidden />
+        </div>
+        <div class="form-actions">
+          <button type="button" class="danger-btn" id="data-reset">Alle Daten zurücksetzen</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Über</h3>
+        <p class="muted">Finanz-Tracker — Teil des App-Hubs. Rein lokal, kein Konto, keine Cloud. Geräte-Sync und Verschlüsselung folgen später.</p>
+      </div>
+    </section>
+    </main>
+  </div>
+
+  <!-- Snackbar für kurze Rückmeldungen (inkl. Rückgängig) -->
+  <div id="snackbar" class="snackbar" role="status" aria-live="polite" hidden>
+    <span id="snackbar-text"></span>
+    <button type="button" id="snackbar-action" class="snackbar-action" hidden></button>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").then((reg) => {
+          setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
+        }).catch(() => {});
+        let reloaded = false;
+        navigator.serviceWorker.addEventListener("controllerchange", () => {
+          if (reloaded) return; reloaded = true; window.location.reload();
+        });
+      });
+    }
+  </script>
+</body>
+</html>

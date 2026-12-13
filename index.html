@@ -123,6 +123,14 @@
       <!-- Mini-Stats aus den lokal gespeicherten Krafttraining-Daten (nur lesend, defensiv) -->
       <span class="app-stats" id="strength-stats" hidden></span>
     </a>
+
+    <a class="app-tile" href="apps/finance/index.html">
+      <img class="icon" src="apps/finance/icon.svg" alt="" aria-hidden="true" />
+      <span class="app-name">💰 Finanz-Tracker</span>
+      <span class="app-desc">Einnahmen &amp; Ausgaben, Kategorien, Monatsbudget &amp; Auswertung.</span>
+      <!-- Mini-Stats aus den lokal gespeicherten Finanz-Daten (nur lesend, defensiv) -->
+      <span class="app-stats" id="finance-stats" hidden></span>
+    </a>
   </main>
 
   <section class="account" id="account" aria-label="Konto / Synchronisierung">
@@ -405,6 +413,59 @@
       }
 
       if (!bits.length) return;
+      el.textContent = bits.join(" · ");
+      el.hidden = false;
+    })();
+  </script>
+
+  <script>
+    /* Mini-Stats auf der Finanz-Tracker-Kachel.
+       Liest die lokal gespeicherten Daten (Key "finance-tracker-v1") NUR LESEND
+       und zeigt eine kurze Zusammenfassung für den laufenden Monat
+       („diesen Monat −120,00 € · Budget 73 %"). Streng defensiv:
+       fehlende/kaputte Daten → gar nichts anzeigen (Kachel bleibt schlicht). */
+    (function () {
+      "use strict";
+      var el = document.getElementById("finance-stats");
+      if (!el) return;
+
+      function fmt(cents) {
+        var v = (Number(cents) || 0) / 100;
+        return v.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " €";
+      }
+
+      var data;
+      try {
+        var raw = localStorage.getItem("finance-tracker-v1");
+        if (!raw) return;                 // App noch nie benutzt → nichts zeigen
+        data = JSON.parse(raw);
+      } catch (e) { return; }             // kaputtes JSON → nichts zeigen
+      if (!data || typeof data !== "object") return;
+
+      var txs = Array.isArray(data.transactions) ? data.transactions : [];
+      var ym = new Date().getFullYear() + "-" +
+        String(new Date().getMonth() + 1).padStart(2, "0");
+
+      var income = 0, expense = 0;
+      txs.forEach(function (t) {
+        if (!t || typeof t.date !== "string" || t.date.slice(0, 7) !== ym) return;
+        var amt = Math.round(Number(t.amount)) || 0;
+        if (amt <= 0) return;
+        if (t.type === "income") income += amt; else expense += amt;
+      });
+
+      var bits = [];
+      var balance = income - expense;
+      if (income || expense) {
+        bits.push("diesen Monat " + (balance < 0 ? "−" : balance > 0 ? "+" : "") + fmt(Math.abs(balance)));
+      }
+      // Budget-Auslastung (nur wenn ein Gesamtbudget gesetzt ist und es Ausgaben gibt).
+      var total = data.budget && Math.round(Number(data.budget.total));
+      if (total > 0 && expense > 0) {
+        bits.push("Budget " + Math.round((expense / total) * 100) + " %");
+      }
+
+      if (!bits.length) return;           // nichts Sinnvolles → Kachel unverändert
       el.textContent = bits.join(" · ");
       el.hidden = false;
     })();

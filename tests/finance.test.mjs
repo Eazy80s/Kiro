@@ -92,7 +92,102 @@ eq(app.migrate(undefined).transactions.length, 0, "migrate(undefined) → keine 
   eq(m.budget.total, 80000, "migrate: Budget aus String gehärtet");
   ok(m.categories.some((c) => c.id === m.transactions[0].category),
      "migrate: unbekannte Kategorie → auf gültige Fallback-Kategorie gesetzt");
-  eq(m.schemaVersion, 1, "migrate: schemaVersion gesetzt");
+  eq(m.schemaVersion, 2, "migrate: schemaVersion = 2");
+  ok(Array.isArray(m.accounts) && m.accounts.length >= 1, "migrate: mindestens ein Konto vorhanden");
+  ok(m.transactions[0].accountId && m.accounts.some((a) => a.id === m.transactions[0].accountId),
+     "migrate: Buchung ohne Konto → Standardkonto zugewiesen");
+}
+
+/* ---- Migration v1 → v2: Konto anlegen, category.limit → budget ---- */
+{
+  const v1 = {
+    schemaVersion: 1,
+    categories: [{ id: "c-food", name: "Lebensmittel", type: "expense", limit: 30000 }],
+    transactions: [{ id: "t1", type: "expense", amount: 3000, category: "c-food", date: "2026-12-02" }],
+    budget: { total: 50000 },
+  };
+  const m = app.migrate(v1);
+  eq(m.categories[0].budget, 30000, "migrate v1→v2: category.limit → budget übernommen");
+  eq(m.categories[0].limit, undefined, "migrate v1→v2: altes Feld limit entfernt");
+  eq(m.accounts.length, 1, "migrate v1→v2: ein Standardkonto angelegt");
+  eq(m.transactions[0].accountId, m.accounts[0].id, "migrate v1→v2: Alt-Buchung landet im Standardkonto");
+  eq(m.recurring.length, 0, "migrate v1→v2: recurring existiert (leer)");
+}
+
+/* ================= Konten-Salden ================= */
+{
+  const accounts = [
+    { id: "a1", name: "Giro", startBalance: 100000 },   // 1.000 €
+    { id: "a2", name: "Kredit", startBalance: -20000 }, // −200 €
+  ];
+  const txs2 = [
+    { accountId: "a1", type: "income", amount: 200000, date: "2026-12-01" }, // +2.000
+    { accountId: "a1", type: "expense", amount: 5000, date: "2026-12-02" },  // −50
+    { accountId: "a2", type: "expense", amount: 3000, date: "2026-12-03" },  // −30
+  ];
+  eq(app.accountBalance(accounts, txs2, "a1"), 295000, "accountBalance: Start + Einnahmen − Ausgaben (a1)");
+  eq(app.accountBalance(accounts, txs2, "a2"), -23000, "accountBalance: negativer Start + Ausgabe (a2)");
+  eq(app.totalBalance(accounts, txs2), 272000, "totalBalance: Summe über alle Konten");
+  eq(app.txForAccount(txs2, "a1").length, 2, "txForAccount: nur Buchungen von a1");
+  eq(app.txForAccount(txs2, null).length, 3, "txForAccount: null → alle");
+}
+
+/* ---- Startsaldo darf negativ/0 sein ---- */
+eq(app.parseAmount("-150,00", true), -15000, "parseAmount(allowNegative): −150,00 € → −15000");
+eq(app.parseAmount("-150,00"), null, "parseAmount ohne allowNegative: negativ → null");
+eq(app.parseAmountOrZero("0", true), 0, "parseAmountOrZero: 0 erlaubt");
+eq(app.parseAmountOrZero("", true), null, "parseAmountOrZero: leer → null");
+eq(app.clampSignedCents(-5000), -5000, "clampSignedCents: negativ bleibt");
+eq(app.clampSignedCents("abc"), 0, "clampSignedCents: Unsinn → 0");
+
+/* ================= Monatsende-Klemmen ================= */
+eq(app.lastDayOfMonth(2026, 2), 28, "lastDayOfMonth: Feb 2026 = 28");
+eq(app.lastDayOfMonth(2024, 2), 29, "lastDayOfMonth: Feb 2024 (Schaltjahr) = 29");
+eq(app.lastDayOfMonth(2026, 4), 30, "lastDayOfMonth: April = 30");
+eq(app.dateInMonth("2026-02", 31), "2026-02-28", "dateInMonth: Tag 31 im Februar → 28.");
+eq(app.dateInMonth("2026-01", 15), "2026-01-15", "dateInMonth: normaler Tag");
+eq(app.dateInMonth("2026-04", 31), "2026-04-30", "dateInMonth: Tag 31 im April → 30.");
+
+/* ================= Daueraufträge: duePostings ================= */
+{
+  // Monatlich, Start 15.10., heute 20.12. → Vorkommen 15.10/15.11/15.12 (3).
+  const rec = { id: "r1", accountId: "a1", type: "expense", amount: 9999, category: "c",
+    note: "Netflix", interval: "monthly", dayOfMonth: 15, startDate: "2026-10-15",
+    lastPosted: null, active: true };
+  const r = app.duePostings(rec, "2026-12-20");
+  eq(r.postings.map((p) => p.date), ["2026-10-15", "2026-11-15", "2026-12-15"], "duePostings: monatlich, 3 Vorkommen");
+  eq(r.lastPosted, "2026-12-15", "duePostings: lastPosted = letztes erzeugtes Datum");
+  eq(r.postings[0].recurringId, "r1", "duePostings: erzeugte Buchung trägt recurringId");
+
+  // Erneut ab lastPosted → nichts Neues bis zum nächsten Monat.
+  const rec2 = { ...rec, lastPosted: "2026-12-15" };
+  eq(app.duePostings(rec2, "2026-12-20").postings.length, 0, "duePostings: nach lastPosted nichts Neues");
+  eq(app.duePostings(rec2, "2027-01-20").postings.map((p) => p.date), ["2027-01-15"], "duePostings: nächster Monat");
+
+  // Vierteljährlich, Start 01.01., heute 15.08. → Jan/Apr/Jul (3).
+  const q = { id: "rq", accountId: "a1", type: "expense", amount: 5000, category: "c",
+    interval: "quarterly", dayOfMonth: 1, startDate: "2026-01-01", lastPosted: null, active: true };
+  eq(app.duePostings(q, "2026-08-15").postings.map((p) => p.date),
+     ["2026-01-01", "2026-04-01", "2026-07-01"], "duePostings: vierteljährlich");
+
+  // Jährlich, Start 2025-03-10, heute 2026-05 → 2025-03-10 und 2026-03-10 (2).
+  const y = { id: "ry", accountId: "a1", type: "expense", amount: 12000, category: "c",
+    interval: "annual", dayOfMonth: 10, startDate: "2025-03-10", lastPosted: null, active: true };
+  eq(app.duePostings(y, "2026-05-01").postings.map((p) => p.date),
+     ["2025-03-10", "2026-03-10"], "duePostings: jährlich, 2 Vorkommen");
+
+  // Tag 31 monatlich im Februar → auf 28. geklemmt.
+  const feb = { id: "rf", accountId: "a1", type: "expense", amount: 1000, category: "c",
+    interval: "monthly", dayOfMonth: 31, startDate: "2026-01-31", lastPosted: null, active: true };
+  eq(app.duePostings(feb, "2026-02-28").postings.map((p) => p.date),
+     ["2026-01-31", "2026-02-28"], "duePostings: Tag 31 im Feb → 28.");
+
+  // Pausiert (active:false) → keine Buchungen.
+  eq(app.duePostings({ ...rec, active: false }, "2026-12-20").postings.length, 0, "duePostings: pausiert → nichts");
+
+  // Startdatum in der Zukunft → noch nichts fällig.
+  const fut = { ...rec, startDate: "2027-06-15", lastPosted: null };
+  eq(app.duePostings(fut, "2026-12-20").postings.length, 0, "duePostings: Start in Zukunft → nichts");
 }
 
 /* ---- escapeHtml ---- */

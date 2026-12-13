@@ -38,48 +38,90 @@
       <nav class="tabs" role="tablist" aria-label="Hauptbereiche">
         <button id="tab-dashboard" class="tab-btn active" data-tab="dashboard" role="tab" aria-selected="true" aria-controls="dashboard">Übersicht</button>
         <button id="tab-transactions" class="tab-btn" data-tab="transactions" role="tab" aria-selected="false" aria-controls="transactions">Buchungen</button>
+        <button id="tab-recurring" class="tab-btn" data-tab="recurring" role="tab" aria-selected="false" aria-controls="recurring">Daueraufträge</button>
         <button id="tab-budget" class="tab-btn" data-tab="budget" role="tab" aria-selected="false" aria-controls="budget">Budget</button>
+        <button id="tab-accounts" class="tab-btn" data-tab="accounts" role="tab" aria-selected="false" aria-controls="accounts">Konten</button>
         <button id="tab-settings" class="tab-btn" data-tab="settings" role="tab" aria-selected="false" aria-controls="settings">Einstellungen</button>
       </nav>
     </aside>
 
     <main>
-    <!-- ÜBERSICHT -->
+    <!-- ÜBERSICHT: entweder Konten-Startseite oder Konto-Detail -->
     <section id="dashboard" class="tab-panel active" role="tabpanel" aria-labelledby="tab-dashboard" tabindex="0">
-      <div class="month-nav">
-        <button id="month-prev" class="icon-btn" title="Vorheriger Monat" aria-label="Vorheriger Monat">‹</button>
-        <h2 id="month-label" class="month-label">Monat</h2>
-        <button id="month-next" class="icon-btn" title="Nächster Monat" aria-label="Nächster Monat">›</button>
+
+      <!-- (A) Konten-Startseite -->
+      <div id="accounts-home">
+        <h2 class="page-title">Übersicht</h2>
+
+        <div class="card total-card">
+          <div class="total-line">
+            <span class="total-label">📥 Alle Buchungen</span>
+            <span class="total-value" id="all-balance">0,00 €</span>
+          </div>
+        </div>
+
+        <h3 class="section-head">Konten</h3>
+        <ul id="accounts-list" class="acc-list"></ul>
+
+        <div class="card total-card strong">
+          <div class="total-line">
+            <span class="total-label">Σ Gesamtsumme</span>
+            <span class="total-value" id="total-balance">0,00 €</span>
+          </div>
+        </div>
+
+        <p class="muted hint">Tippe ein Konto an, um Buchungen, Budgets und Auswertung dieses Kontos zu sehen.</p>
       </div>
 
-      <div class="summary-grid">
-        <div class="summary-card income">
-          <span class="summary-label">Einnahmen</span>
-          <span class="summary-value" id="sum-income">0,00 €</span>
+      <!-- (B) Konto-Detail -->
+      <div id="account-detail" hidden>
+        <div class="detail-head">
+          <button type="button" id="detail-back" class="back-btn" aria-label="Zurück zur Übersicht"><span aria-hidden="true">←</span> Konten</button>
         </div>
-        <div class="summary-card expense">
-          <span class="summary-label">Ausgaben</span>
-          <span class="summary-value" id="sum-expense">0,00 €</span>
+        <div class="detail-title">
+          <span class="acc-badge" id="detail-emoji">🏦</span>
+          <div>
+            <h2 id="detail-name" class="detail-acc-name">Konto</h2>
+            <div class="detail-acc-bal" id="detail-balance">0,00 €</div>
+          </div>
         </div>
-        <div class="summary-card balance">
-          <span class="summary-label">Saldo</span>
-          <span class="summary-value" id="sum-balance">0,00 €</span>
+
+        <div class="month-nav">
+          <button id="detail-month-prev" class="icon-btn" title="Vorheriger Monat" aria-label="Vorheriger Monat">‹</button>
+          <h3 id="detail-month-label" class="month-label">Monat</h3>
+          <button id="detail-month-next" class="icon-btn" title="Nächster Monat" aria-label="Nächster Monat">›</button>
         </div>
-      </div>
 
-      <!-- Monatsbudget-Fortschritt (nur wenn ein Budget gesetzt ist) -->
-      <div id="budget-card" class="card budget-overview" hidden></div>
+        <div class="summary-grid">
+          <div class="summary-card income">
+            <span class="summary-label">Einnahmen</span>
+            <span class="summary-value" id="detail-income">0,00 €</span>
+          </div>
+          <div class="summary-card expense">
+            <span class="summary-label">Ausgaben</span>
+            <span class="summary-value" id="detail-expense">0,00 €</span>
+          </div>
+          <div class="summary-card balance">
+            <span class="summary-label">Saldo (Monat)</span>
+            <span class="summary-value" id="detail-saldo">0,00 €</span>
+          </div>
+        </div>
 
-      <!-- Ausgaben je Kategorie (Balken) -->
-      <div class="card">
-        <h3>Ausgaben nach Kategorie</h3>
-        <div id="category-chart" class="cat-chart"></div>
-      </div>
+        <div id="budget-card" class="card budget-overview" hidden></div>
 
-      <!-- Letzte Buchungen -->
-      <div class="card">
-        <h3>Letzte Buchungen</h3>
-        <ul id="recent-list" class="tx-list"></ul>
+        <div class="card">
+          <h3>Ausgaben nach Kategorie</h3>
+          <div id="category-chart" class="cat-chart"></div>
+        </div>
+
+        <div class="card">
+          <div class="list-head">
+            <h3>Buchungen</h3>
+            <input type="search" id="detail-search" class="search" placeholder="Suchen …" aria-label="Buchungen durchsuchen" />
+          </div>
+          <ul id="detail-tx-list" class="tx-list"></ul>
+          <p id="detail-tx-empty" class="muted empty" hidden>Keine Buchungen in diesem Monat.</p>
+        </div>
       </div>
     </section>
 
@@ -105,10 +147,16 @@
             </label>
           </div>
 
-          <label class="field">
-            <span>Kategorie</span>
-            <select id="tx-category"></select>
-          </label>
+          <div class="field-row">
+            <label class="field">
+              <span>Konto</span>
+              <select id="tx-account"></select>
+            </label>
+            <label class="field">
+              <span>Kategorie</span>
+              <select id="tx-category"></select>
+            </label>
+          </div>
 
           <label class="field">
             <span>Notiz (optional)</span>
@@ -132,11 +180,23 @@
       </div>
     </section>
 
+    <!-- DAUERAUFTRÄGE -->
+    <section id="recurring" class="tab-panel" role="tabpanel" aria-labelledby="tab-recurring" tabindex="0" hidden>
+      <div class="card">
+        <div class="list-head">
+          <h3>Daueraufträge</h3>
+          <button type="button" id="recurring-add-btn" class="primary-btn sm">+ Neu</button>
+        </div>
+        <p class="muted">Wiederkehrende Buchungen (z. B. Miete, Abos). Fällige Buchungen werden beim Öffnen der App automatisch zum gewünschten Tag erzeugt — auch rückwirkend, falls du länger nicht da warst.</p>
+        <ul id="recurring-list" class="rec-list"></ul>
+      </div>
+    </section>
+
     <!-- BUDGET -->
     <section id="budget" class="tab-panel" role="tabpanel" aria-labelledby="tab-budget" tabindex="0" hidden>
       <div class="card">
-        <h3>Monatsbudget</h3>
-        <p class="muted">Lege ein Gesamtbudget für Ausgaben pro Monat fest. Optional kannst du je Kategorie ein eigenes Limit setzen.</p>
+        <h3>Monatsbudget (Topf)</h3>
+        <p class="muted">Ein fester Betrag pro Monat. Jede Ausgabe wird davon abgezogen; in der Übersicht siehst du den <strong>verbleibenden Rest</strong>. Die Töpfe setzen sich jeden Monat zurück.</p>
         <label class="field">
           <span>Gesamtbudget pro Monat (€)</span>
           <input type="text" inputmode="decimal" id="budget-total" placeholder="z. B. 800" />
@@ -145,13 +205,25 @@
 
       <div class="card">
         <div class="list-head">
-          <h3>Kategorien</h3>
+          <h3>Kategorien &amp; Töpfe</h3>
         </div>
         <ul id="budget-cat-list" class="budget-cat-list"></ul>
         <form id="cat-add-form" class="cat-add" autocomplete="off">
           <input type="text" id="cat-add-name" maxlength="30" placeholder="Neue Kategorie" aria-label="Name der neuen Kategorie" />
           <button type="submit" class="primary-btn">Hinzufügen</button>
         </form>
+      </div>
+    </section>
+
+    <!-- KONTEN -->
+    <section id="accounts" class="tab-panel" role="tabpanel" aria-labelledby="tab-accounts" tabindex="0" hidden>
+      <div class="card">
+        <div class="list-head">
+          <h3>Konten</h3>
+          <button type="button" id="account-add-btn" class="primary-btn sm">+ Neu</button>
+        </div>
+        <p class="muted">Lege für jedes Konto einen Startsaldo fest (z. B. aktueller Kontostand). Salden werden selbst gepflegt — es gibt keine Bankanbindung.</p>
+        <ul id="account-manage-list" class="manage-list"></ul>
       </div>
     </section>
 
@@ -188,6 +260,91 @@
       </div>
     </section>
     </main>
+  </div>
+
+  <!-- Dialog: Konto anlegen/bearbeiten -->
+  <div id="acc-dialog" class="dialog-backdrop" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="acc-form-title">
+      <h3 id="acc-form-title">Neues Konto</h3>
+      <form id="acc-form" autocomplete="off">
+        <label class="field">
+          <span>Name</span>
+          <input type="text" id="acc-name" maxlength="40" placeholder="z. B. Girokonto" required />
+        </label>
+        <label class="field">
+          <span>Startsaldo (€, darf negativ sein)</span>
+          <input type="text" inputmode="decimal" id="acc-start" placeholder="z. B. 1.240,00 oder -150,00" />
+        </label>
+        <div class="field">
+          <span>Symbol</span>
+          <div id="acc-emoji-choices" class="choice-row" role="group" aria-label="Symbol wählen"></div>
+        </div>
+        <div class="field">
+          <span>Farbe</span>
+          <div id="acc-color-choices" class="choice-row" role="group" aria-label="Farbe wählen"></div>
+        </div>
+        <div class="form-actions">
+          <button type="submit" class="primary-btn">Speichern</button>
+          <button type="button" class="ghost-btn" id="acc-cancel">Abbrechen</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Dialog: Dauerauftrag anlegen/bearbeiten -->
+  <div id="rec-dialog" class="dialog-backdrop" hidden>
+    <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="rec-form-title">
+      <h3 id="rec-form-title">Neuer Dauerauftrag</h3>
+      <form id="rec-form" autocomplete="off">
+        <div class="seg" role="group" aria-label="Art">
+          <button type="button" class="seg-btn active" id="rec-type-expense" data-type="expense">Ausgabe</button>
+          <button type="button" class="seg-btn" id="rec-type-income" data-type="income">Einnahme</button>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Betrag (€)</span>
+            <input type="text" inputmode="decimal" id="rec-amount" placeholder="z. B. 9,99" required />
+          </label>
+          <label class="field">
+            <span>Turnus</span>
+            <select id="rec-interval">
+              <option value="monthly">Monatlich</option>
+              <option value="quarterly">Vierteljährlich</option>
+              <option value="semiannual">Halbjährlich</option>
+              <option value="annual">Jährlich</option>
+            </select>
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Konto</span>
+            <select id="rec-account"></select>
+          </label>
+          <label class="field">
+            <span>Kategorie</span>
+            <select id="rec-category"></select>
+          </label>
+        </div>
+        <div class="field-row">
+          <label class="field">
+            <span>Tag im Monat (1–31)</span>
+            <input type="number" id="rec-day" min="1" max="31" step="1" placeholder="z. B. 1" />
+          </label>
+          <label class="field">
+            <span>Startdatum</span>
+            <input type="date" id="rec-start" />
+          </label>
+        </div>
+        <label class="field">
+          <span>Notiz (optional)</span>
+          <input type="text" id="rec-note" maxlength="120" placeholder="z. B. Netflix" />
+        </label>
+        <div class="form-actions">
+          <button type="submit" class="primary-btn">Speichern</button>
+          <button type="button" class="ghost-btn" id="rec-cancel">Abbrechen</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <!-- Snackbar für kurze Rückmeldungen (inkl. Rückgängig) -->

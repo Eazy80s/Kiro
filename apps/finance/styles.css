@@ -290,3 +290,118 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
   .cat-row { grid-template-columns: 90px 1fr auto; }
   .snackbar { bottom: 80px; }
 }
+
+/* ===================================================================
+   v2: Konten, Konto-Detail, Daueraufträge, Dialoge
+   =================================================================== */
+
+.page-title { font-size: 1.5rem; font-weight: 700; margin-bottom: 16px; letter-spacing: -0.02em; }
+.section-head { font-size: 0.9rem; font-weight: 700; color: var(--muted); text-transform: uppercase;
+  letter-spacing: 0.04em; margin: 20px 2px 10px; }
+.hint { margin-top: 14px; font-size: 0.85rem; }
+
+/* ---------- Gesamtsummen-Karten (Alle Buchungen / Gesamtsumme) ---------- */
+.total-card { padding: 16px 18px; }
+.total-card.strong { border-color: var(--accent); }
+.total-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.total-label { font-weight: 650; }
+.total-value { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 1.05rem; }
+
+/* ---------- Konten-Liste (Startseite) ---------- */
+.acc-list { list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.acc-row {
+  display: flex; align-items: center; gap: 14px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 14px 16px; cursor: pointer;
+  box-shadow: var(--shadow-sm); transition: transform 0.12s, box-shadow 0.12s, border-color 0.12s;
+}
+.acc-row:hover, .acc-row:focus-visible {
+  transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--accent); outline: none;
+}
+.acc-badge {
+  width: 44px; height: 44px; flex: 0 0 44px; border-radius: 12px;
+  display: grid; place-items: center; font-size: 1.3rem; color: #fff;
+}
+.acc-badge.sm { width: 36px; height: 36px; flex-basis: 36px; font-size: 1.05rem; border-radius: 10px; }
+.acc-name { flex: 1; font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.acc-bal { font-weight: 700; font-variant-numeric: tabular-nums; color: var(--income); }
+.acc-bal.neg { color: var(--expense); }
+.acc-chev { color: var(--muted); font-size: 1.3rem; line-height: 1; }
+
+/* ---------- Konto-Detail ---------- */
+.detail-head { margin-bottom: 10px; }
+.back-btn {
+  display: inline-flex; align-items: center; gap: 6px; background: transparent;
+  border: 1px solid var(--border); color: var(--text); border-radius: 8px;
+  padding: 6px 12px; cursor: pointer; font-size: 0.88rem; font-weight: 600; font-family: inherit;
+  transition: border-color 0.15s, color 0.15s;
+}
+.back-btn:hover { border-color: var(--accent); color: var(--accent); }
+.detail-title { display: flex; align-items: center; gap: 14px; margin-bottom: 18px; }
+.detail-acc-name { font-size: 1.3rem; font-weight: 700; letter-spacing: -0.02em; }
+.detail-acc-bal { font-size: 1.05rem; font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* ---------- Budget-Restanzeige: Betonung des Restbetrags ---------- */
+.budget-line .b-val strong { font-weight: 700; }
+.budget-line .b-val strong.neg { color: var(--expense); }
+
+/* ---------- Tag auf Buchung (Dauerauftrag) ---------- */
+.tx-tag { font-size: 0.72rem; background: var(--surface-2); padding: 1px 6px; border-radius: 999px; }
+
+/* ---------- Konto-Manager-Liste ---------- */
+.manage-list { list-style: none; display: flex; flex-direction: column; }
+.manage-row { display: flex; align-items: center; gap: 12px; padding: 10px 2px; border-bottom: 1px solid var(--border); }
+.manage-row:last-child { border-bottom: none; }
+.manage-name { flex: 1; font-weight: 600; display: flex; flex-direction: column; min-width: 0; }
+.manage-sub { font-size: 0.78rem; color: var(--muted); font-weight: 400; }
+.icon-mini {
+  border: none; background: transparent; cursor: pointer; color: var(--muted);
+  font-size: 1rem; padding: 6px 8px; border-radius: 6px;
+}
+.icon-mini:hover { background: var(--surface-2); color: var(--text); }
+.icon-mini.del:hover { background: var(--expense-bg); color: var(--danger); }
+
+/* ---------- Daueraufträge ---------- */
+.rec-list { list-style: none; display: flex; flex-direction: column; margin-top: 12px; }
+.rec-item { display: flex; align-items: center; gap: 8px; padding: 12px 2px; border-bottom: 1px solid var(--border); }
+.rec-item:last-child { border-bottom: none; }
+.rec-item.inactive { opacity: 0.55; }
+.rec-main { flex: 1; min-width: 0; }
+.rec-title { font-weight: 650; }
+.rec-meta { font-size: 0.8rem; color: var(--muted); }
+
+/* ---------- Dialoge (Konto / Dauerauftrag) ---------- */
+.dialog-backdrop {
+  position: fixed; inset: 0; background: rgba(15, 23, 42, 0.5);
+  display: flex; align-items: flex-start; justify-content: center; z-index: 200;
+  padding: 24px 16px; overflow-y: auto;
+}
+.dialog-backdrop[hidden] { display: none; }
+.dialog {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 22px; width: 100%; max-width: 440px; box-shadow: var(--shadow-lg);
+  margin: auto 0;
+}
+.dialog h3 { font-size: 1.1rem; font-weight: 650; margin-bottom: 16px; }
+
+/* ---------- Emoji-/Farb-Auswahl ---------- */
+.choice-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.emoji-choice {
+  width: 42px; height: 42px; border: 1px solid var(--border); background: var(--bg);
+  border-radius: 10px; font-size: 1.3rem; cursor: pointer; display: grid; place-items: center;
+}
+.emoji-choice.active { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent) inset; }
+.color-choice {
+  width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; cursor: pointer;
+}
+.color-choice.active { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg) inset; }
+
+/* ---------- kleine Primary-Buttons ---------- */
+.primary-btn.sm { padding: 7px 12px; font-size: 0.85rem; }
+
+/* ---------- Mobile-Anpassungen für die neuen Bereiche ---------- */
+@media (max-width: 640px) {
+  .detail-title { gap: 10px; }
+  .dialog-backdrop { padding: 12px; align-items: stretch; }
+  .dialog { margin: auto 0; }
+}

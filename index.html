@@ -443,6 +443,7 @@
       if (!data || typeof data !== "object") return;
 
       var txs = Array.isArray(data.transactions) ? data.transactions : [];
+      var accounts = Array.isArray(data.accounts) ? data.accounts : [];
       var ym = new Date().getFullYear() + "-" +
         String(new Date().getMonth() + 1).padStart(2, "0");
 
@@ -455,14 +456,34 @@
       });
 
       var bits = [];
+
+      // (1) Gesamtvermögen über alle Konten (Startsaldo + alle Buchungen),
+      //     nur wenn Konten angelegt sind (ab Schema v2).
+      if (accounts.length > 0) {
+        var total = 0;
+        accounts.forEach(function (a) {
+          if (a && typeof a === "object") total += Math.round(Number(a.startBalance)) || 0;
+        });
+        var accIds = {};
+        accounts.forEach(function (a) { if (a && a.id) accIds[a.id] = true; });
+        txs.forEach(function (t) {
+          if (!t) return;
+          var amt = Math.round(Number(t.amount)) || 0;
+          if (amt <= 0) return;
+          total += t.type === "income" ? amt : -amt;
+        });
+        bits.push("gesamt " + (total < 0 ? "−" : "") + fmt(Math.abs(total)));
+      }
+
+      // (2) Monatssaldo (Einnahmen − Ausgaben im laufenden Monat).
       var balance = income - expense;
       if (income || expense) {
         bits.push("diesen Monat " + (balance < 0 ? "−" : balance > 0 ? "+" : "") + fmt(Math.abs(balance)));
       }
-      // Budget-Auslastung (nur wenn ein Gesamtbudget gesetzt ist und es Ausgaben gibt).
-      var total = data.budget && Math.round(Number(data.budget.total));
-      if (total > 0 && expense > 0) {
-        bits.push("Budget " + Math.round((expense / total) * 100) + " %");
+      // (3) Budget-Auslastung (nur wenn ein Gesamtbudget gesetzt ist und es Ausgaben gibt).
+      var budgetTotal = data.budget && Math.round(Number(data.budget.total));
+      if (budgetTotal > 0 && expense > 0) {
+        bits.push("Budget " + Math.round((expense / budgetTotal) * 100) + " %");
       }
 
       if (!bits.length) return;           // nichts Sinnvolles → Kachel unverändert

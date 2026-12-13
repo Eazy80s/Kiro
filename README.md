@@ -74,6 +74,21 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   ist **modusübergreifend** — beim Wechsel Liste ⇄ Fokus läuft er weiter. Beim Beenden
   **Konfetti + kurze Melodie**. Einheit **kg/lb** umschaltbar. **Rein lokal**
   (localStorage); Geräte-Sync ist als spätere Ausbaustufe vorgesehen.
+- **App #3 – Finanz-Tracker:** `apps/finance/` (eigenständige PWA). Einnahmen und
+  Ausgaben erfassen, aufgeteilt auf **mehrere Konten** (z. B. Girokonto, Kreditkarte,
+  Sparkonto) mit eigenem **Startsaldo** (darf negativ sein) und frei wählbarem
+  Symbol/Farbe. Die **Übersicht** zeigt alle Konten mit Saldo, „Alle Buchungen" und
+  eine **Gesamtsumme**; ein Konto antippen öffnet die **Detailansicht** (Monats­
+  navigation, Einnahmen/Ausgaben/Saldo, Ausgaben je Kategorie, Buchungsliste).
+  **Wiederkehrende Buchungen** (Daueraufträge) im Turnus **monatlich/vierteljährlich/
+  halbjährlich/jährlich** werden beim Öffnen automatisch zum gewünschten Tag erzeugt
+  (auch rückwirkend; Tag 31 wird in kurzen Monaten auf das Monatsende geklemmt).
+  **Budget als Topf**: ein fester Monatsbetrag (gesamt und/oder je Kategorie), von
+  dem Ausgaben abgezogen werden — angezeigt wird der **verbleibende Rest**, die Töpfe
+  setzen sich jeden Monat zurück. Dazu Suche, Bearbeiten/Löschen mit **Rückgängig**,
+  Export/Import als `.json`, Theme hell/dunkel. **Rein lokal** (localStorage); Salden
+  sind selbst gepflegt (keine Bankanbindung). Geräte-Sync und Verschlüsselung sind als
+  spätere Ausbaustufe vorgesehen.
 - **Geteilt:** `apps/shared/supabase-config.js` — eine Supabase-Konfiguration für
   Launcher und Apps. Die Anmelde-Session liegt origin-weit im Browser, deshalb
   genügt ein Login im Launcher; die Apps synchronisieren dann ihre eigenen Daten.

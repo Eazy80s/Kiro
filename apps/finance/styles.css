@@ -268,6 +268,22 @@ input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); ou
 .dialog-backdrop[hidden] { display: none; }
 .dialog { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 22px; width: 100%; max-width: 440px; box-shadow: var(--shadow-lg); margin: auto 0; }
 .dialog h3 { font-size: 1.1rem; font-weight: 650; margin-bottom: 16px; }
+.dialog-wide { max-width: 720px; }
+
+/* ---------- Import-Vorschau-Tabelle ---------- */
+.import-table-wrap { max-height: 50vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); margin: 10px 0 14px; }
+.import-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.import-table th, .import-table td { padding: 7px 8px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+.import-table th { position: sticky; top: 0; background: var(--surface-2); font-weight: 650; z-index: 1; }
+.import-table tr:last-child td { border-bottom: none; }
+.import-table tr.skip { opacity: 0.45; }
+.import-table tr.dup td.imp-date { color: var(--muted); }
+.import-table .ta-right, .import-table .imp-amount { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.import-table .imp-amount.income { color: var(--income); }
+.import-table .imp-amount.expense { color: var(--expense); }
+.import-table .imp-desc { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.import-table .imp-cat select { padding: 5px 8px; font-size: 0.82rem; }
+.import-table input[type="checkbox"] { width: auto; accent-color: var(--accent); }
 
 /* ---------- Emoji-/Farb-Auswahl ---------- */
 .choice-row { display: flex; flex-wrap: wrap; gap: 8px; }

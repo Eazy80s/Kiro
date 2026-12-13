@@ -223,6 +223,15 @@
       </div>
 
       <div class="card">
+        <h3>Kontoauszug importieren</h3>
+        <p class="muted">Lade einen Umsatz-Export deiner Bank als <strong>CSV</strong> oder <strong>CAMT.053 (.xml)</strong> hoch. Die App erkennt Datum, Betrag und Beschreibung, schlägt Kategorien vor und zeigt vor dem Übernehmen eine Vorschau. Bereits vorhandene Buchungen (gleiches Datum, Betrag &amp; Text) werden als Dublette erkannt und übersprungen. Nichts verlässt dein Gerät.</p>
+        <div class="form-actions">
+          <button type="button" class="primary-btn" id="statement-import-btn">Datei wählen …</button>
+          <input type="file" id="statement-import-file" accept=".csv,.xml,text/csv,text/xml,application/xml" hidden />
+        </div>
+      </div>
+
+      <div class="card">
         <h3>Daten</h3>
         <p class="muted">Alle Daten liegen nur lokal in diesem Browser. Für Backup oder Übertragung nutze Export/Import.</p>
         <div class="form-actions">
@@ -294,6 +303,27 @@
           <button type="button" class="ghost-btn" id="rec-cancel">Abbrechen</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Dialog: Import-Vorschau -->
+  <div id="import-dialog" class="dialog-backdrop" hidden>
+    <div class="dialog dialog-wide" role="dialog" aria-modal="true" aria-labelledby="import-dialog-title">
+      <h3 id="import-dialog-title">Kontoauszug importieren</h3>
+      <p class="muted" id="import-summary"></p>
+      <label class="field"><span>Zielkonto</span><select id="import-account"></select></label>
+      <div class="import-table-wrap">
+        <table class="import-table">
+          <thead>
+            <tr><th></th><th>Datum</th><th>Beschreibung</th><th>Kategorie</th><th class="ta-right">Betrag</th></tr>
+          </thead>
+          <tbody id="import-rows"></tbody>
+        </table>
+      </div>
+      <div class="form-actions">
+        <button type="button" class="primary-btn" id="import-confirm">Ausgewählte importieren</button>
+        <button type="button" class="ghost-btn" id="import-cancel">Abbrechen</button>
+      </div>
     </div>
   </div>
 

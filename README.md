@@ -96,6 +96,11 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   Ausgaben in Kategorien ohne Budget gehen direkt ab. So überschreitet man das Gehalt
   nicht und der Kontostand wächst. Das **Gesamtvermögen** (Summe aller Konten) wird
   separat als reine Anzeige geführt.
+  **Kontoauszug-Import** (Einstellungen): Umsatz-Export der Bank als **CSV**
+  (flexible Spaltenerkennung, diverse Datums-/Betragsformate) oder **CAMT.053 (.xml)**
+  einlesen. Vorschau mit Zielkonto-Wahl, automatischer Kategorie-Zuordnung per
+  Stichwort (überschreibbar) und **Dubletten-Schutz** (Datum + Betrag + Text) — läuft
+  lokal, keine Bankanbindung/kein Drittanbieter.
   Navigation **Übersicht · Buchungen (inkl. Daueraufträge) · Budget · Einstellungen**
   (Konten-Verwaltung in den Einstellungen). Eigenes **Teal/Smaragd-Farbschema** zur
   Abgrenzung von den anderen Apps. Dazu Suche, Bearbeiten/Löschen mit **Rückgängig**,

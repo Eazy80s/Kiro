@@ -317,6 +317,93 @@ eq(app.nominalPayDate("2026-02", 31), "2026-02-28", "nominalPayDate: Tag 31 im F
   eq(app.cycleSaldo(cyc, cats, ["a1"]), 8000, "Saldo: projizierte 20 € Abo zählen mit (100 − 20)");
 }
 
+/* ================= Kontoauszug-Import ================= */
+/* ---- parseBankAmount: flexible Geldformate ---- */
+eq(app.parseBankAmount("1.234,56"), 123456, "parseBankAmount: deutsch 1.234,56");
+eq(app.parseBankAmount("-12,50"), -1250, "parseBankAmount: negativ deutsch");
+eq(app.parseBankAmount("12.50"), 1250, "parseBankAmount: englisch 12.50");
+eq(app.parseBankAmount("1,234.56"), 123456, "parseBankAmount: englisch mit Tausender");
+eq(app.parseBankAmount("−9,99"), -999, "parseBankAmount: Unicode-Minus");
+eq(app.parseBankAmount("50,00 S"), -5000, "parseBankAmount: Soll-Kennzeichen → negativ");
+eq(app.parseBankAmount("50,00 H"), 5000, "parseBankAmount: Haben-Kennzeichen → positiv");
+eq(app.parseBankAmount("1.000"), 100000, "parseBankAmount: 1.000 (kein Dezimal) → 1000,00");
+eq(app.parseBankAmount(""), null, "parseBankAmount: leer → null");
+eq(app.parseBankAmount("abc"), null, "parseBankAmount: Unsinn → null");
+
+/* ---- parseBankDate: diverse Formate ---- */
+eq(app.parseBankDate("05.12.2026"), "2026-12-05", "parseBankDate: dd.mm.yyyy");
+eq(app.parseBankDate("5.1.26"), "2026-01-05", "parseBankDate: d.m.yy → 20yy");
+eq(app.parseBankDate("2026-12-05"), "2026-12-05", "parseBankDate: ISO");
+eq(app.parseBankDate("12/05/2026"), "2026-05-12", "parseBankDate: mm/dd/yyyy");
+eq(app.parseBankDate("foo"), null, "parseBankDate: Unsinn → null");
+
+/* ---- CSV: Trennzeichen + Zeile zerlegen ---- */
+eq(app.detectDelimiter("Datum;Betrag;Zweck"), ";", "detectDelimiter: Semikolon");
+eq(app.detectDelimiter("Datum,Betrag,Zweck"), ",", "detectDelimiter: Komma");
+eq(app.splitCsvLine('05.12.2026;"REWE, Filiale";-12,50', ";"),
+   ["05.12.2026", "REWE, Filiale", "-12,50"], "splitCsvLine: Anführungszeichen schützen Komma");
+
+/* ---- guessColumns: Spalten erkennen ---- */
+{
+  const g = app.guessColumns(["Buchungstag", "Betrag", "Verwendungszweck", "Empfänger"]);
+  eq([g.date, g.amount, g.description, g.payee], [0, 1, 2, 3], "guessColumns: Standardspalten erkannt");
+}
+
+/* ---- parseBankCsv: komplette Sparkassen-artige CSV ---- */
+{
+  const csv = [
+    "Buchungstag;Betrag;Verwendungszweck;Empfänger",
+    "05.12.2026;-12,50;Wocheneinkauf;REWE Markt",
+    "01.12.2026;2.000,00;Gehalt Dezember;Arbeitgeber GmbH",
+    "kaputt;;;",
+  ].join("\n");
+  const res = app.parseBankCsv(csv);
+  eq(res.drafts.length, 2, "parseBankCsv: 2 gültige Zeilen (kaputte verworfen)");
+  eq([res.drafts[0].date, res.drafts[0].amount], ["2026-12-05", -1250], "parseBankCsv: erste Zeile Datum+Betrag");
+  ok(res.drafts[0].description.toLowerCase().includes("rewe"), "parseBankCsv: Empfänger in Beschreibung");
+  eq(res.drafts[1].amount, 200000, "parseBankCsv: Gehalt positiv 2.000,00");
+}
+
+/* ---- parseCamt053: ISO-20022-XML ---- */
+{
+  const xml = `<?xml version="1.0"?>
+  <Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><Stmt>
+    <Ntry><Amt Ccy="EUR">12.50</Amt><CdtDbtInd>DBIT</CdtDbtInd>
+      <BookgDt><Dt>2026-12-05</Dt></BookgDt>
+      <NtryDtls><TxDtls><RmtInf><Ustrd>Wocheneinkauf REWE</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+    <Ntry><Amt Ccy="EUR">2000.00</Amt><CdtDbtInd>CRDT</CdtDbtInd>
+      <BookgDt><Dt>2026-12-01</Dt></BookgDt>
+      <NtryDtls><TxDtls><RmtInf><Ustrd>Gehalt Dezember</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>
+  </Stmt></BkToCstmrStmt></Document>`;
+  const res = app.parseCamt053(xml);
+  eq(res.drafts.length, 2, "parseCamt053: 2 Buchungen");
+  eq([res.drafts[0].date, res.drafts[0].amount], ["2026-12-05", -1250], "parseCamt053: DBIT → negativ");
+  eq(res.drafts[1].amount, 200000, "parseCamt053: CRDT → positiv");
+  ok(res.drafts[0].description.toLowerCase().includes("rewe"), "parseCamt053: Ustrd als Beschreibung");
+}
+
+/* ---- categorizeByKeywords ---- */
+{
+  const cats = [
+    { id: "food", name: "Lebensmittel", type: "expense" },
+    { id: "misc", name: "Sonstiges", type: "expense" },
+    { id: "sal", name: "Gehalt", type: "income" },
+    { id: "incmisc", name: "Sonstige Einnahmen", type: "income" },
+  ];
+  eq(app.categorizeByKeywords("Wocheneinkauf REWE Markt", cats, false), "food", "categorize: REWE → Lebensmittel");
+  eq(app.categorizeByKeywords("Irgendwas Unbekanntes", cats, false), "misc", "categorize: unbekannt → Sonstiges");
+  eq(app.categorizeByKeywords("Gehalt Dezember", cats, true), "sal", "categorize: Gehalt (Einnahme)");
+  eq(app.categorizeByKeywords("Zinsen", cats, true), "incmisc", "categorize: unbekannte Einnahme → Sonstige Einnahmen");
+}
+
+/* ---- dedupeKey ---- */
+{
+  const a = app.dedupeKey({ date: "2026-12-05", amount: -1250, description: "REWE  Markt " });
+  const b = app.dedupeKey({ date: "2026-12-05", amount: -1250, note: "rewe markt" });
+  eq(a, b, "dedupeKey: gleich trotz Groß/Klein + Mehrfach-Leerzeichen");
+  ok(a !== app.dedupeKey({ date: "2026-12-06", amount: -1250, description: "REWE Markt" }), "dedupeKey: anderes Datum → anderer Schlüssel");
+}
+
 /* ---- escapeHtml ---- */
 eq(app.escapeHtml('<img src=x onerror=alert(1)>'),
    "&lt;img src=x onerror=alert(1)&gt;", "escapeHtml maskiert <>");

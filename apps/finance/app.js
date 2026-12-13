@@ -203,6 +203,210 @@ function cycleLabel(bounds) {
 }
 function inCycle(iso, bounds) { return iso >= bounds.start && iso <= bounds.end; }
 
+/* ====================================================================
+   KONTOAUSZUG-IMPORT (CSV + CAMT.053) — reine, testbare Funktionen
+   ==================================================================== */
+
+// Stichwort → Kategorie-Name (für Auto-Kategorisierung). Wird gegen die
+// vorhandenen Kategorien gematcht; findet sich keine, bleibt es "Sonstiges".
+const CATEGORY_KEYWORDS = [
+  { cat: "Lebensmittel", words: ["rewe", "edeka", "aldi", "lidl", "kaufland", "penny", "netto", "dm ", "rossmann", "supermarkt", "bakery", "bäckerei", "metro"] },
+  { cat: "Miete", words: ["miete", "kaltmiete", "warmmiete", "hausverwaltung", "vermieter"] },
+  { cat: "Transport", words: ["db ", "deutsche bahn", "bvg", "mvg", "hvv", "tankstelle", "aral", "shell", "esso", "uber", "flixbus", "ticket", "bahn"] },
+  { cat: "Freizeit", words: ["kino", "restaurant", "mcdonald", "burger", "steam", "spotify", "netflix", "disney", "cinema", "bar ", "café", "cafe"] },
+  { cat: "Abos", words: ["abo", "subscription", "netflix", "spotify", "disney", "amazon prime", "vodafone", "telekom", "o2", "1&1", "fitnessstudio", "mcfit", "gym"] },
+  { cat: "Gehalt", words: ["gehalt", "lohn", "salary", "bezüge", "entgelt"] },
+  { cat: "BAföG", words: ["bafög", "bafoeg", "studierendenwerk"] },
+];
+
+// Freitext → Kategorie-Id anhand vorhandener Kategorien + Stichwörter.
+// Fällt zurück auf eine "Sonstiges"-Kategorie bzw. die erste Ausgaben-Kategorie.
+function categorizeByKeywords(desc, categories, isIncome) {
+  const text = (desc || "").toLowerCase();
+  const byName = (name) => categories.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  for (const rule of CATEGORY_KEYWORDS) {
+    if (rule.words.some((w) => text.includes(w))) {
+      const c = byName(rule.cat);
+      if (c && (isIncome ? c.type !== "expense" : c.type !== "income")) return c.id;
+    }
+  }
+  // Fallback: passende "Sonstiges"-Kategorie, sonst erste passende.
+  const fallbackName = isIncome ? "Sonstige Einnahmen" : "Sonstiges";
+  const fb = byName(fallbackName);
+  if (fb) return fb.id;
+  const any = categories.find((c) => isIncome ? c.type !== "expense" : c.type !== "income");
+  return any ? any.id : (categories[0] && categories[0].id) || null;
+}
+
+// Flexibler Geldbetrag-Parser für Bank-Exporte.
+// Akzeptiert "1.234,56", "-12,50", "12.50", "1,234.56", "12,50 S"/"H", "+/−".
+// Rückgabe: ganze Cent (vorzeichenbehaftet) oder null.
+function parseBankAmount(raw) {
+  if (raw == null) return null;
+  let s = String(raw).trim();
+  if (!s) return null;
+  // Soll/Haben-Kennzeichen am Ende (manche Sparkassen-CSV): S = Soll (−), H = Haben (+)
+  let shSign = 0;
+  const sh = /([SH])\s*$/i.exec(s);
+  if (sh) { shSign = sh[1].toUpperCase() === "S" ? -1 : 1; s = s.slice(0, sh.index).trim(); }
+  s = s.replace(/[€\s]/g, "").replace(/−/g, "-"); // Minuszeichen normalisieren
+  let neg = false;
+  if (s[0] === "-" || s[0] === "+") { neg = s[0] === "-"; s = s.slice(1); }
+  if (!s) return null;
+  // Dezimaltrenner bestimmen: der letzte von , oder . ist der Dezimaltrenner.
+  const lastComma = s.lastIndexOf(","), lastDot = s.lastIndexOf(".");
+  if (lastComma >= 0 && lastDot >= 0) {
+    // Beide vorhanden: der letzte ist der Dezimaltrenner, der andere Tausender.
+    if (lastComma > lastDot) s = s.replace(/\./g, "").replace(",", ".");
+    else s = s.replace(/,/g, "");
+  } else if (lastComma >= 0) {
+    // Nur Komma → Dezimaltrenner (deutsch).
+    s = s.replace(",", ".");
+  } else if (lastDot >= 0) {
+    // Nur Punkt: mehrdeutig. Genau 3 Ziffern danach (und nur ein Punkt) → Tausender
+    // (z. B. "1.000" = 1000). Sonst Dezimaltrenner (z. B. "12.50").
+    const after = s.length - lastDot - 1;
+    const singleDot = s.indexOf(".") === lastDot;
+    if (singleDot && after === 3) s = s.replace(".", "");
+    // sonst: Punkt bleibt Dezimaltrenner
+  }
+  if (!/^\d+(\.\d+)?$/.test(s)) return null;
+  let cents = Math.round(parseFloat(s) * 100);
+  if (neg) cents = -cents;
+  if (shSign) cents = Math.abs(cents) * shSign;
+  return cents;
+}
+
+// Diverse Datumsformate aus Bank-Exporten → ISO "YYYY-MM-DD" (oder null).
+function parseBankDate(raw) {
+  if (raw == null) return null;
+  const s = String(raw).trim();
+  if (!s) return null;
+  let m;
+  if ((m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s))) return isValidIso(m[0].slice(0, 10)) ? m[0].slice(0, 10) : null;
+  if ((m = /^(\d{1,2})\.(\d{1,2})\.(\d{2,4})/.exec(s))) {
+    let [, d, mo, y] = m;
+    if (y.length === 2) y = (Number(y) > 70 ? "19" : "20") + y;
+    const iso = y + "-" + String(mo).padStart(2, "0") + "-" + String(d).padStart(2, "0");
+    return isValidIso(iso) ? iso : null;
+  }
+  if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(s))) {
+    const iso = m[3] + "-" + String(m[2]).padStart(2, "0") + "-" + String(m[1]).padStart(2, "0");
+    return isValidIso(iso) ? iso : null;
+  }
+  return null;
+}
+
+// Trennzeichen einer CSV erkennen (Kopfzeile): ; , oder Tab.
+function detectDelimiter(headerLine) {
+  const counts = { ";": (headerLine.match(/;/g) || []).length, ",": (headerLine.match(/,/g) || []).length, "\t": (headerLine.match(/\t/g) || []).length };
+  let best = ";", bestN = -1;
+  Object.keys(counts).forEach((d) => { if (counts[d] > bestN) { bestN = counts[d]; best = d; } });
+  return bestN > 0 ? best : ";";
+}
+
+// Eine CSV-Zeile in Felder zerlegen (mit Anführungszeichen-Behandlung).
+function splitCsvLine(line, delim) {
+  const out = [];
+  let cur = "", inQ = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQ) {
+      if (ch === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else inQ = false; }
+      else cur += ch;
+    } else {
+      if (ch === '"') inQ = true;
+      else if (ch === delim) { out.push(cur); cur = ""; }
+      else cur += ch;
+    }
+  }
+  out.push(cur);
+  return out.map((s) => s.trim());
+}
+
+// Spalten-Erkennung anhand der Kopfzeile (Index oder -1).
+function guessColumns(headers) {
+  const h = headers.map((x) => x.toLowerCase());
+  const find = (names) => h.findIndex((x) => names.some((n) => x.includes(n)));
+  return {
+    date: find(["buchungstag", "buchungsdatum", "valuta", "datum", "date"]),
+    amount: find(["betrag", "umsatz", "amount", "wert"]),
+    // Beschreibung: bevorzugt Verwendungszweck, sonst Empfänger/Name.
+    description: find(["verwendungszweck", "buchungstext", "beschreibung", "description", "umsatztext"]),
+    payee: find(["empfänger", "beguenstigter", "begünstigter", "auftraggeber", "zahlungspflichtiger", "name", "payee"]),
+  };
+}
+
+// Komplette Bank-CSV parsen. Gibt Kopf, Daten-Zeilen, erkannte Spalten und
+// fertige Buchungs-Entwürfe zurück (soweit Spalten erkannt wurden).
+// cols (optional) erlaubt manuelle Überschreibung: { date, amount, description, payee }.
+function parseBankCsv(text, cols) {
+  const clean = String(text || "").replace(/^\uFEFF/, ""); // BOM entfernen
+  const lines = clean.split(/\r\n|\n|\r/).filter((l) => l.trim() !== "");
+  if (lines.length < 2) return { headers: [], rows: [], columns: { date: -1, amount: -1, description: -1, payee: -1 }, drafts: [] };
+  const delim = detectDelimiter(lines[0]);
+  const headers = splitCsvLine(lines[0], delim);
+  const columns = cols || guessColumns(headers);
+  const rows = lines.slice(1).map((l) => splitCsvLine(l, delim));
+  const drafts = [];
+  rows.forEach((cells) => {
+    const date = columns.date >= 0 ? parseBankDate(cells[columns.date]) : null;
+    const amount = columns.amount >= 0 ? parseBankAmount(cells[columns.amount]) : null;
+    if (!date || amount == null || amount === 0) return; // unbrauchbare Zeile
+    let desc = columns.description >= 0 ? (cells[columns.description] || "") : "";
+    if (!desc && columns.payee >= 0) desc = cells[columns.payee] || "";
+    else if (columns.payee >= 0 && cells[columns.payee]) desc = (cells[columns.payee] + " " + desc).trim();
+    drafts.push({ date, amount, description: desc.slice(0, 140).trim() });
+  });
+  return { headers, rows, columns, drafts };
+}
+
+// CAMT.053 (ISO 20022, XML) parsen → dieselben Buchungs-Entwürfe.
+// Nutzt einen DOM-Parser, wenn vorhanden; sonst eine Regex-Fallback-Variante
+// (damit die Funktion auch in Node-Tests ohne DOM läuft).
+function parseCamt053(xmlText, domParser) {
+  const text = String(xmlText || "");
+  const drafts = [];
+  const localName = (tag) => "(?:\\w+:)?" + tag; // Namespace-Präfix tolerieren
+
+  // Jede <Ntry> (Buchung) isolieren.
+  const ntryRe = new RegExp("<" + localName("Ntry") + "[\\s>][\\s\\S]*?</" + localName("Ntry") + ">", "g");
+  const grab = (block, tag) => {
+    const m = new RegExp("<" + localName(tag) + "[^>]*>([\\s\\S]*?)</" + localName(tag) + ">").exec(block);
+    return m ? m[1].trim() : "";
+  };
+  let mm;
+  while ((mm = ntryRe.exec(text))) {
+    const block = mm[0];
+    const amtRaw = grab(block, "Amt");
+    const ind = grab(block, "CdtDbtInd"); // CRDT = Einnahme, DBIT = Ausgabe
+    let dateRaw = "";
+    // Datum: BookgDt/Dt oder ValDt/Dt
+    const dtM = /<(?:\w+:)?(?:BookgDt|ValDt)>[\s\S]*?<(?:\w+:)?Dt>([\s\S]*?)<\/(?:\w+:)?Dt>/.exec(block);
+    if (dtM) dateRaw = dtM[1].trim();
+    const date = parseBankDate(dateRaw);
+    let cents = parseBankAmount(amtRaw);
+    if (date == null || cents == null) continue;
+    cents = Math.abs(cents) * (ind.toUpperCase() === "DBIT" ? -1 : 1);
+    // Beschreibung: Verwendungszweck (Ustrd) oder Gegenpartei-Name.
+    let desc = "";
+    const ustrd = /<(?:\w+:)?Ustrd>([\s\S]*?)<\/(?:\w+:)?Ustrd>/.exec(block);
+    if (ustrd) desc = ustrd[1].trim();
+    if (!desc) {
+      const nm = /<(?:\w+:)?(?:RltdPties)[\s\S]*?<(?:\w+:)?Nm>([\s\S]*?)<\/(?:\w+:)?Nm>/.exec(block);
+      if (nm) desc = nm[1].trim();
+    }
+    drafts.push({ date, amount: cents, description: desc.replace(/\s+/g, " ").slice(0, 140).trim() });
+  }
+  void domParser; // (reserviert; aktuell robuster Regex-Weg für Node + Browser)
+  return { drafts };
+}
+
+// Dubletten-Schlüssel (Datum + Betrag + normalisierte Beschreibung).
+function dedupeKey(tx) {
+  return tx.date + "|" + tx.amount + "|" + String(tx.description || tx.note || "").toLowerCase().replace(/\s+/g, " ").trim().slice(0, 60);
+}
+
 /* ---------- Persistence & Migration ---------- */
 function loadState() {
   let data = null;
@@ -1074,6 +1278,103 @@ function renderSettings() {
   }).join("");
 }
 
+/* ====================================================================
+   KONTOAUSZUG-IMPORT — UI (Vorschau-Dialog)
+   ==================================================================== */
+let importDrafts = [];   // aktuelle Entwürfe im Vorschau-Dialog
+
+function handleImportFile(file) {
+  const reader = new FileReader();
+  reader.onload = () => {
+    const text = String(reader.result || "");
+    const name = (file.name || "").toLowerCase();
+    let drafts = [];
+    try {
+      if (name.endsWith(".xml") || /<Document[\s>]/i.test(text) || /camt\.05/i.test(text)) {
+        drafts = parseCamt053(text).drafts;
+      } else {
+        drafts = parseBankCsv(text).drafts;
+      }
+    } catch (e) {
+      snackbar("Datei konnte nicht gelesen werden.");
+      return;
+    }
+    if (!drafts.length) {
+      snackbar("Keine Buchungen in der Datei erkannt (Format?).");
+      return;
+    }
+    openImportPreview(drafts);
+  };
+  reader.onerror = () => snackbar("Datei konnte nicht gelesen werden.");
+  reader.readAsText(file);
+}
+
+function openImportPreview(drafts) {
+  // Dubletten gegen vorhandene Buchungen erkennen.
+  const existing = new Set(state.transactions.map((t) => dedupeKey({ date: t.date, amount: t.type === "income" ? t.amount : -t.amount, description: t.note })));
+  importDrafts = drafts.map((d) => {
+    const isIncome = d.amount > 0;
+    const dup = existing.has(dedupeKey(d));
+    return {
+      date: d.date,
+      amount: Math.abs(d.amount),           // Cent, immer positiv (Typ separat)
+      type: isIncome ? "income" : "expense",
+      description: d.description,
+      category: categorizeByKeywords(d.description, state.categories, isIncome),
+      include: !dup,                         // Dubletten standardmäßig NICHT importieren
+      duplicate: dup,
+    };
+  });
+
+  // Zielkonto-Auswahl
+  fillAccountSelect($("#import-account"), currentAccountId || (state.accounts[0] && state.accounts[0].id));
+  renderImportRows();
+  const dupCount = importDrafts.filter((d) => d.duplicate).length;
+  $("#import-summary").textContent = importDrafts.length + " Buchungen erkannt" +
+    (dupCount ? " · " + dupCount + " mögliche Dublette(n) vorausgewählt übersprungen" : "");
+  $("#import-dialog").hidden = false;
+}
+
+function renderImportRows() {
+  const tbody = $("#import-rows");
+  const catOptions = (selId, isIncome) => state.categories
+    .filter((c) => isIncome ? c.type !== "expense" : c.type !== "income")
+    .map((c) => '<option value="' + escapeHtml(c.id) + '"' + (c.id === selId ? " selected" : "") + '>' + escapeHtml(c.name) + '</option>').join("");
+  tbody.innerHTML = importDrafts.map((d, i) => {
+    const dateLabel = new Date(d.date + "T00:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
+    const sign = d.type === "income" ? "+" : "−";
+    return '<tr class="' + (d.include ? "" : "skip") + (d.duplicate ? " dup" : "") + '">' +
+      '<td><input type="checkbox" data-imp-include="' + i + '"' + (d.include ? " checked" : "") + ' aria-label="Zeile importieren" /></td>' +
+      '<td class="imp-date">' + escapeHtml(dateLabel) + (d.duplicate ? ' <span class="tx-tag" title="Schon vorhanden">Dublette</span>' : "") + '</td>' +
+      '<td class="imp-desc" title="' + escapeHtml(d.description) + '">' + escapeHtml(d.description || "—") + '</td>' +
+      '<td class="imp-cat"><select data-imp-cat="' + i + '">' + catOptions(d.category, d.type === "income") + '</select></td>' +
+      '<td class="imp-amount ' + d.type + '">' + sign + escapeHtml(formatCents(d.amount)) + '</td>' +
+      '</tr>';
+  }).join("");
+}
+
+function closeImportDialog() { $("#import-dialog").hidden = true; importDrafts = []; }
+
+function confirmImport() {
+  const accountId = $("#import-account").value;
+  if (!accById(accountId)) { snackbar("Bitte ein Zielkonto wählen."); return; }
+  const chosen = importDrafts.filter((d) => d.include);
+  if (!chosen.length) { snackbar("Keine Buchungen ausgewählt."); return; }
+  const now = Date.now();
+  chosen.forEach((d, i) => {
+    state.transactions.push({
+      id: uid(), accountId, type: d.type, amount: d.amount,
+      category: d.category, note: d.description, date: d.date,
+      createdAt: now + i, recurringId: null,
+    });
+  });
+  closeImportDialog();
+  saveState();
+  cycle = currentCycle();
+  renderAll();
+  snackbar(chosen.length + (chosen.length === 1 ? " Buchung importiert." : " Buchungen importiert."));
+}
+
 /* ---------- Export / Import / Reset ---------- */
 function exportData() {
   const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
@@ -1267,6 +1568,30 @@ function init() {
   });
   $("#data-reset").addEventListener("click", resetData);
 
+  // Kontoauszug-Import
+  $("#statement-import-btn").addEventListener("click", () => $("#statement-import-file").click());
+  $("#statement-import-file").addEventListener("change", (e) => {
+    const f = e.target.files && e.target.files[0];
+    if (f) handleImportFile(f);
+    e.target.value = "";
+  });
+  $("#import-confirm").addEventListener("click", confirmImport);
+  $("#import-cancel").addEventListener("click", closeImportDialog);
+  // Vorschau: Häkchen + Kategorie je Zeile
+  $("#import-rows").addEventListener("change", (e) => {
+    const inc = e.target.closest("[data-imp-include]");
+    if (inc) {
+      const i = Number(inc.getAttribute("data-imp-include"));
+      if (importDrafts[i]) { importDrafts[i].include = inc.checked; inc.closest("tr").classList.toggle("skip", !inc.checked); }
+      return;
+    }
+    const cat = e.target.closest("[data-imp-cat]");
+    if (cat) {
+      const i = Number(cat.getAttribute("data-imp-cat"));
+      if (importDrafts[i]) importDrafts[i].category = cat.value;
+    }
+  });
+
   resetTxForm();
   renderAll();
 }
@@ -1287,6 +1612,8 @@ if (typeof module !== "undefined" && module.exports) {
     accountBalance, totalBalance,
     totalReserved, cycleSaldo, projectedPostings, cycleTransactions,
     duePostings, sanitizeHexColor,
+    parseBankAmount, parseBankDate, detectDelimiter, splitCsvLine, guessColumns,
+    parseBankCsv, parseCamt053, categorizeByKeywords, dedupeKey,
     escapeHtml, uid, INTERVALS, PAY_WINDOW,
   };
 }

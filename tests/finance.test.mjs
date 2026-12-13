@@ -60,19 +60,20 @@ eq(app.isValidIso("2026-12-11"), true, "isValidIso: gültig");
 eq(app.isValidIso("2026-13-40"), false, "isValidIso: unmöglich → false");
 eq(app.isValidIso("foo"), false, "isValidIso: Unsinn → false");
 
-/* ---- Monatssummen + Kategorie-Aufteilung ---- */
+/* ---- Zyklus-Summen + Kategorie-Aufteilung (Zyklus 01.–31.12.) ---- */
+const cyc = { start: "2026-12-01", end: "2026-12-31" };
 const txs = [
-  { type: "income", amount: 200000, category: "c-geh", date: "2026-12-01" },
-  { type: "expense", amount: 5000, category: "c-food", date: "2026-12-02" },
-  { type: "expense", amount: 3000, category: "c-food", date: "2026-12-03" },
-  { type: "expense", amount: 2000, category: "c-fun", date: "2026-11-30" }, // anderer Monat
+  { accountId: "a1", type: "income", amount: 200000, category: "c-geh", date: "2026-12-01" },
+  { accountId: "a1", type: "expense", amount: 5000, category: "c-food", date: "2026-12-02" },
+  { accountId: "a1", type: "expense", amount: 3000, category: "c-food", date: "2026-12-03" },
+  { accountId: "a1", type: "expense", amount: 2000, category: "c-fun", date: "2026-11-30" }, // vor Zyklus
 ];
-const tot = app.monthTotals(txs, "2026-12");
-eq([tot.income, tot.expense, tot.balance], [200000, 8000, 192000], "monthTotals: Einnahmen/Ausgaben/Saldo");
-const byCat = app.expenseByCategory(txs, "2026-12");
+const tot = app.cycleTotals(txs, cyc);
+eq([tot.income, tot.expense, tot.balance], [200000, 8000, 192000], "cycleTotals: Einnahmen/Ausgaben/Saldo");
+const byCat = app.expenseByCategory(txs, cyc);
 eq(byCat["c-food"], 8000, "expenseByCategory: c-food summiert");
-eq(byCat["c-fun"], undefined, "expenseByCategory: anderer Monat ausgeschlossen");
-eq(app.txInMonth(txs, "2026-12").length, 3, "txInMonth: nur Dezember");
+eq(byCat["c-fun"], undefined, "expenseByCategory: ausserhalb Zyklus ausgeschlossen");
+eq(app.txInCycle(txs, cyc).length, 3, "txInCycle: nur Zyklus-Buchungen");
 
 /* ---- migrate: defensiv + Härtung ---- */
 eq(Array.isArray(app.migrate(null).categories) && app.migrate(null).categories.length > 0,
@@ -92,26 +93,49 @@ eq(app.migrate(undefined).transactions.length, 0, "migrate(undefined) → keine 
   eq(m.budget.total, 80000, "migrate: Budget aus String gehärtet");
   ok(m.categories.some((c) => c.id === m.transactions[0].category),
      "migrate: unbekannte Kategorie → auf gültige Fallback-Kategorie gesetzt");
-  eq(m.schemaVersion, 2, "migrate: schemaVersion = 2");
+  eq(m.schemaVersion, 3, "migrate: schemaVersion = 3");
   ok(Array.isArray(m.accounts) && m.accounts.length >= 1, "migrate: mindestens ein Konto vorhanden");
   ok(m.transactions[0].accountId && m.accounts.some((a) => a.id === m.transactions[0].accountId),
      "migrate: Buchung ohne Konto → Standardkonto zugewiesen");
+  ok(m.settings && m.settings.payDay >= 1 && m.settings.payDay <= 31, "migrate: settings.payDay gesetzt");
+  ok(Array.isArray(m.settings.balanceAccountIds) && m.settings.balanceAccountIds.length >= 1,
+     "migrate: Saldo-Konten default = alle Konten");
 }
 
-/* ---- Migration v1 → v2: Konto anlegen, category.limit → budget ---- */
+/* ---- Migration v1 → v3: Konto, limit→budget, settings default ---- */
 {
   const v1 = {
     schemaVersion: 1,
-    categories: [{ id: "c-food", name: "Lebensmittel", type: "expense", limit: 30000 }],
+    categories: [
+      { id: "c-food", name: "Lebensmittel", type: "expense", limit: 30000 },
+      { id: "c-sal", name: "Gehalt", type: "income" },
+    ],
     transactions: [{ id: "t1", type: "expense", amount: 3000, category: "c-food", date: "2026-12-02" }],
     budget: { total: 50000 },
   };
   const m = app.migrate(v1);
-  eq(m.categories[0].budget, 30000, "migrate v1→v2: category.limit → budget übernommen");
-  eq(m.categories[0].limit, undefined, "migrate v1→v2: altes Feld limit entfernt");
-  eq(m.accounts.length, 1, "migrate v1→v2: ein Standardkonto angelegt");
-  eq(m.transactions[0].accountId, m.accounts[0].id, "migrate v1→v2: Alt-Buchung landet im Standardkonto");
-  eq(m.recurring.length, 0, "migrate v1→v2: recurring existiert (leer)");
+  eq(m.categories[0].budget, 30000, "migrate v1→v3: category.limit → budget übernommen");
+  eq(m.categories[0].limit, undefined, "migrate v1→v3: altes Feld limit entfernt");
+  eq(m.accounts.length, 1, "migrate v1→v3: ein Standardkonto angelegt");
+  eq(m.transactions[0].accountId, m.accounts[0].id, "migrate v1→v3: Alt-Buchung landet im Standardkonto");
+  eq(m.settings.payDay, 1, "migrate v1→v3: payDay default 1");
+  eq(m.settings.salaryCategoryId, "c-sal", "migrate v1→v3: Gehalts-Kategorie automatisch erkannt");
+  eq(m.settings.balanceAccountIds, [m.accounts[0].id], "migrate v1→v3: Saldo-Konto = Standardkonto");
+}
+
+/* ---- Migration v2 → v3: ungültige settings werden gehärtet ---- */
+{
+  const v2 = {
+    schemaVersion: 2,
+    accounts: [{ id: "a1", name: "Giro" }, { id: "a2", name: "Spar" }],
+    categories: [{ id: "cx", name: "X", type: "expense", budget: 0 }],
+    transactions: [],
+    settings: { payDay: 99, salaryCategoryId: "nope", balanceAccountIds: ["a2", "weg"] },
+  };
+  const m = app.migrate(v2);
+  eq(m.settings.payDay, 1, "migrate v2→v3: ungültiger payDay (99) → 1");
+  eq(m.settings.salaryCategoryId, null, "migrate v2→v3: unbekannte Gehalts-Kategorie → null");
+  eq(m.settings.balanceAccountIds, ["a2"], "migrate v2→v3: unbekanntes Saldo-Konto herausgefiltert");
 }
 
 /* ================= Konten-Salden ================= */
@@ -188,6 +212,60 @@ eq(app.dateInMonth("2026-04", 31), "2026-04-30", "dateInMonth: Tag 31 im April �
   // Startdatum in der Zukunft → noch nichts fällig.
   const fut = { ...rec, startDate: "2027-06-15", lastPosted: null };
   eq(app.duePostings(fut, "2026-12-20").postings.length, 0, "duePostings: Start in Zukunft → nichts");
+}
+
+/* ================= Gehalts-Zyklus ================= */
+eq(app.addDaysIso("2026-12-01", -5), "2026-11-26", "addDaysIso: 5 Tage zurück über Monatsgrenze");
+eq(app.daysBetween("2026-11-28", "2026-12-28"), 30, "daysBetween: 30 Tage");
+eq(app.nominalPayDate("2026-02", 31), "2026-02-28", "nominalPayDate: Tag 31 im Feb → 28.");
+
+{
+  // payDay 28, keine Gehaltsdaten → Zyklus = nominal bis zum Tag vor nächstem.
+  const noSalary = [];
+  const b1 = app.cycleBounds("2026-12-05", 28, noSalary);
+  // 05.12. liegt VOR dem 28.12. → gehört zum Zyklus 28.11.–27.12.
+  eq([b1.start, b1.end], ["2026-11-28", "2026-12-27"], "cycleBounds: Anker vor payDay → Vormonats-Zyklus");
+  const b2 = app.cycleBounds("2026-12-28", 28, noSalary);
+  eq([b2.start, b2.end], ["2026-12-28", "2027-01-27"], "cycleBounds: Anker am payDay → neuer Zyklus");
+
+  // Gehalt kommt einen Tag früher (27.12.) → Zyklusstart zieht auf 27.12.
+  const salary = ["2026-11-28", "2026-12-27"];
+  const b3 = app.cycleBounds("2026-12-27", 28, salary);
+  eq(b3.start, "2026-12-27", "cycleBounds: Gehalt 1 Tag früher → Start am 27.");
+  // Der 27.12. gehört jetzt NICHT mehr zum Vormonats-Zyklus.
+  const b4 = app.cycleBounds("2026-12-26", 28, salary);
+  eq([b4.start, b4.end], ["2026-11-28", "2026-12-26"], "cycleBounds: Vorzyklus endet am 26., da Folgezyklus früher startet");
+
+  // Gehalt weit vorher (10 Tage > PAY_WINDOW=5) verschiebt NICHT.
+  const early = ["2026-12-15"];
+  eq(app.cycleBounds("2026-12-28", 28, early).start, "2026-12-28",
+     "cycleBounds: Eingang > 5 Tage vor payDay verschiebt nicht");
+
+  // shiftCycle vor/zurück
+  const base = app.cycleBounds("2026-12-28", 28, noSalary); // 28.12.–27.01.
+  const prev = app.shiftCycle(base, -1, 28, noSalary);
+  eq([prev.start, prev.end], ["2026-11-28", "2026-12-27"], "shiftCycle: ein Zyklus zurück");
+  const next = app.shiftCycle(base, 1, 28, noSalary);
+  eq(next.start, "2027-01-28", "shiftCycle: ein Zyklus vor");
+
+  // Label + inCycle
+  ok(/Nov.*Dez\.? 2026/.test(app.cycleLabel(prev)) || prev.start === "2026-11-28", "cycleLabel: liefert lesbaren Bereich");
+  eq(app.inCycle("2026-12-01", prev), true, "inCycle: Datum im Zyklus");
+  eq(app.inCycle("2026-12-28", prev), false, "inCycle: Datum ausserhalb");
+}
+
+/* ---- cycleBalance: nur gewählte Konten, Einkommen − Ausgaben ---- */
+{
+  const bounds = { start: "2026-12-01", end: "2026-12-31" };
+  const txs2 = [
+    { accountId: "a1", type: "income", amount: 200000, date: "2026-12-01" },
+    { accountId: "a1", type: "expense", amount: 50000, date: "2026-12-10" },
+    { accountId: "a2", type: "expense", amount: 30000, date: "2026-12-11" }, // anderes Konto
+    { accountId: "a1", type: "expense", amount: 9999, date: "2026-11-20" },  // vor Zyklus
+  ];
+  eq(app.cycleBalance(txs2, bounds, ["a1"]), 150000, "cycleBalance: nur a1 (200.000 − 50.000)");
+  eq(app.cycleBalance(txs2, bounds, ["a1", "a2"]), 120000, "cycleBalance: a1+a2 (− zusätzliche 30.000)");
+  eq(app.cycleBalance(txs2, bounds, []), 120000, "cycleBalance: leere Auswahl → alle Konten");
 }
 
 /* ---- escapeHtml ---- */

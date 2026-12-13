@@ -444,12 +444,53 @@
 
       var txs = Array.isArray(data.transactions) ? data.transactions : [];
       var accounts = Array.isArray(data.accounts) ? data.accounts : [];
-      var ym = new Date().getFullYear() + "-" +
-        String(new Date().getMonth() + 1).padStart(2, "0");
+      var settings = (data.settings && typeof data.settings === "object") ? data.settings : {};
+
+      function isoOf(d) {
+        return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      }
+      function addDays(iso, n) { var d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return isoOf(d); }
+      function lastDay(y, m) { return new Date(y, m, 0).getDate(); }
+      function dateInMonth(ym, day) {
+        var p = ym.split("-"), y = +p[0], m = +p[1];
+        var dd = Math.min(Math.max(1, day), lastDay(y, m));
+        return y + "-" + String(m).padStart(2, "0") + "-" + String(dd).padStart(2, "0");
+      }
+      function shiftMonth(ym, delta) {
+        var p = ym.split("-"), y = +p[0], m = +p[1] + delta;
+        while (m < 1) { m += 12; y--; } while (m > 12) { m -= 12; y++; }
+        return y + "-" + String(m).padStart(2, "0");
+      }
+
+      // Gehalts-Zyklus (defensiv nachgebildet; Richtwert + bis 5 Tage früher).
+      var PAY_WINDOW = 5;
+      var payDay = Math.round(Number(settings.payDay)); if (!(payDay >= 1 && payDay <= 31)) payDay = 1;
+      var salaryCat = typeof settings.salaryCategoryId === "string" ? settings.salaryCategoryId : null;
+      var salaryDates = salaryCat
+        ? txs.filter(function (t) { return t && t.type === "income" && t.category === salaryCat && typeof t.date === "string"; })
+             .map(function (t) { return t.date; }).sort()
+        : [];
+      function cycleStartForMonth(ym) {
+        var nominal = dateInMonth(ym, payDay);
+        var ws = addDays(nominal, -PAY_WINDOW), start = nominal;
+        salaryDates.forEach(function (d) { if (d >= ws && d <= nominal && d < start) start = d; });
+        return start;
+      }
+      var today = isoOf(new Date());
+      var ym = today.slice(0, 7);
+      var start = cycleStartForMonth(ym);
+      if (today < start) start = cycleStartForMonth(shiftMonth(ym, -1));
+      var nextStart = cycleStartForMonth(shiftMonth(start.slice(0, 7), 1));
+      var end = addDays(nextStart, -1);
+
+      var balanceAccIds = Array.isArray(settings.balanceAccountIds) ? settings.balanceAccountIds : [];
+      var balSet = {}; balanceAccIds.forEach(function (id) { balSet[id] = true; });
+      var useAll = balanceAccIds.length === 0;
 
       var income = 0, expense = 0;
       txs.forEach(function (t) {
-        if (!t || typeof t.date !== "string" || t.date.slice(0, 7) !== ym) return;
+        if (!t || typeof t.date !== "string" || t.date < start || t.date > end) return;
+        if (!useAll && !balSet[t.accountId]) return;
         var amt = Math.round(Number(t.amount)) || 0;
         if (amt <= 0) return;
         if (t.type === "income") income += amt; else expense += amt;
@@ -457,15 +498,16 @@
 
       var bits = [];
 
-      // (1) Gesamtvermögen über alle Konten (Startsaldo + alle Buchungen),
-      //     nur wenn Konten angelegt sind (ab Schema v2).
+      // (1) Zyklus-Saldo (Einkommen − Ausgaben, gewählte Konten).
+      var balance = income - expense;
+      if (income || expense) {
+        bits.push("Saldo " + (balance < 0 ? "−" : "+") + fmt(Math.abs(balance)));
+      }
+
+      // (2) Gesamtvermögen über alle Konten (Startsaldo + alle Buchungen).
       if (accounts.length > 0) {
         var total = 0;
-        accounts.forEach(function (a) {
-          if (a && typeof a === "object") total += Math.round(Number(a.startBalance)) || 0;
-        });
-        var accIds = {};
-        accounts.forEach(function (a) { if (a && a.id) accIds[a.id] = true; });
+        accounts.forEach(function (a) { if (a && typeof a === "object") total += Math.round(Number(a.startBalance)) || 0; });
         txs.forEach(function (t) {
           if (!t) return;
           var amt = Math.round(Number(t.amount)) || 0;
@@ -475,12 +517,7 @@
         bits.push("gesamt " + (total < 0 ? "−" : "") + fmt(Math.abs(total)));
       }
 
-      // (2) Monatssaldo (Einnahmen − Ausgaben im laufenden Monat).
-      var balance = income - expense;
-      if (income || expense) {
-        bits.push("diesen Monat " + (balance < 0 ? "−" : balance > 0 ? "+" : "") + fmt(Math.abs(balance)));
-      }
-      // (3) Budget-Auslastung (nur wenn ein Gesamtbudget gesetzt ist und es Ausgaben gibt).
+      // (3) Budget-Auslastung je Zyklus (nur wenn Gesamtbudget gesetzt + Ausgaben).
       var budgetTotal = data.budget && Math.round(Number(data.budget.total));
       if (budgetTotal > 0 && expense > 0) {
         bits.push("Budget " + Math.round((expense / budgetTotal) * 100) + " %");

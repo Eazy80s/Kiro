@@ -83,12 +83,19 @@ Das Repo ist ein kleiner **App-Hub**: Die Wurzel-`index.html` ist ein Launcher
   **Wiederkehrende Buchungen** (Daueraufträge) im Turnus **monatlich/vierteljährlich/
   halbjährlich/jährlich** werden beim Öffnen automatisch zum gewünschten Tag erzeugt
   (auch rückwirkend; Tag 31 wird in kurzen Monaten auf das Monatsende geklemmt).
-  **Budget als Topf**: ein fester Monatsbetrag (gesamt und/oder je Kategorie), von
-  dem Ausgaben abgezogen werden — angezeigt wird der **verbleibende Rest**, die Töpfe
-  setzen sich jeden Monat zurück. Dazu Suche, Bearbeiten/Löschen mit **Rückgängig**,
-  Export/Import als `.json`, Theme hell/dunkel. **Rein lokal** (localStorage); Salden
-  sind selbst gepflegt (keine Bankanbindung). Geräte-Sync und Verschlüsselung sind als
-  spätere Ausbaustufe vorgesehen.
+  **Gehalts-Zyklus:** der Zeitraum für Saldo und Budget läuft **von Gehalt zu Gehalt**
+  statt nach Kalendermonat. Der Gehaltstag ist ein Richtwert — kommt das Gehalt
+  (Einnahme in der gewählten Gehalts-Kategorie) bis zu 5 Tage früher, startet der
+  Zyklus an diesem Tag. Die Übersicht zeigt oben den **Saldo** (Einkommen − Ausgaben
+  im Zyklus) über frei in den Einstellungen **wählbare Konten**.
+  **Budget als Topf** je Zyklus (gesamt und/oder je Kategorie): von dem festen Betrag
+  werden Ausgaben abgezogen — angezeigt wird der **verbleibende Rest**, Reset je Zyklus.
+  Navigation **Übersicht · Buchungen (inkl. Daueraufträge) · Budget · Einstellungen**
+  (Konten-Verwaltung in den Einstellungen). Eigenes **Teal/Smaragd-Farbschema** zur
+  Abgrenzung von den anderen Apps. Dazu Suche, Bearbeiten/Löschen mit **Rückgängig**,
+  Export/Import als `.json`. **Rein lokal** (localStorage); Salden sind selbst gepflegt
+  (keine Bankanbindung). Geräte-Sync und Verschlüsselung sind als spätere Ausbaustufe
+  vorgesehen.
 - **Geteilt:** `apps/shared/supabase-config.js` — eine Supabase-Konfiguration für
   Launcher und Apps. Die Anmelde-Session liegt origin-weit im Browser, deshalb
   genügt ein Login im Launcher; die Apps synchronisieren dann ihre eigenen Daten.

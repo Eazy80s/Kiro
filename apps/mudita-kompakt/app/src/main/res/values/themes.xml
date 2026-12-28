@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- E-Ink theme: pure black on white, no color accents, no animation. -->
+    <style name="Theme.MuditaEink" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@color/eink_white</item>
+        <item name="android:colorBackground">@color/eink_white</item>
+        <item name="android:textColor">@color/eink_black</item>
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:statusBarColor">@color/eink_white</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Flat, high-contrast button: white fill, thick black border. -->
+<selector xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:state_pressed="true">
+        <shape android:shape="rectangle">
+            <solid android:color="@color/eink_black" />
+            <stroke android:width="3dp" android:color="@color/eink_black" />
+        </shape>
+    </item>
+    <item>
+        <shape android:shape="rectangle">
+            <solid android:color="@color/eink_white" />
+            <stroke android:width="3dp" android:color="@color/eink_black" />
+        </shape>
+    </item>
+</selector>

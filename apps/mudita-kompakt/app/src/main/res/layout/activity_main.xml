@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@color/eink_white"
+    android:padding="24dp">
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="MUDITA DEMO"
+        android:textColor="@color/eink_black"
+        android:textSize="26sp"
+        android:textStyle="bold"
+        android:letterSpacing="0.15"
+        android:gravity="center" />
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:layout_marginTop="12dp"
+        android:background="@color/eink_black" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="Zähler"
+        android:textColor="@color/eink_black"
+        android:textSize="18sp"
+        android:gravity="center" />
+
+    <TextView
+        android:id="@+id/counter"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:text="0"
+        android:textColor="@color/eink_black"
+        android:textSize="120sp"
+        android:textStyle="bold"
+        android:gravity="center" />
+
+    <Button
+        android:id="@+id/btnPlus"
+        android:layout_width="match_parent"
+        android:layout_height="72dp"
+        android:text="+ 1"
+        android:textAllCaps="false"
+        android:textColor="@color/btn_text_eink"
+        android:textSize="24sp"
+        android:textStyle="bold"
+        android:background="@drawable/btn_eink"
+        android:stateListAnimator="@null" />
+
+    <Button
+        android:id="@+id/btnReset"
+        android:layout_width="match_parent"
+        android:layout_height="72dp"
+        android:layout_marginTop="16dp"
+        android:text="Zurücksetzen"
+        android:textAllCaps="false"
+        android:textColor="@color/btn_text_eink"
+        android:textSize="22sp"
+        android:background="@drawable/btn_eink"
+        android:stateListAnimator="@null" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:text="E-Ink Stil · Schwarz auf Weiß · keine Animation"
+        android:textColor="@color/eink_black"
+        android:textSize="13sp"
+        android:gravity="center" />
+
+</LinearLayout>

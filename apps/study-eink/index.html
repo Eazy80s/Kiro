@@ -69,10 +69,10 @@
 
       <!-- E-Ink: Übersicht als große, durchblätterbare Seiten (Prüfung / Fortschritt / Fokus). -->
       <!-- Prüfungs-Countdown (volle Breite) -->
-      <div id="countdown-card" class="countdown-card dash-full" data-eink-page="Nächste Prüfung"></div>
+      <div id="countdown-card" class="countdown-card dash-full" data-eink-page="Prüfung & Fortschritt"></div>
 
       <div class="dash-grid" id="dash-grid">
-        <section class="dash-block" data-eink-page="Fortschritt">
+        <section class="dash-block" data-eink-page="Prüfung & Fortschritt">
           <h2>Gesamtfortschritt</h2>
           <div class="progress-card">
             <div class="progress-label">
@@ -500,20 +500,28 @@
   <script src="app.js"></script>
   <script src="eink.js"></script>
   <script>
-    // Service Worker registrieren. Updates werden automatisch & unsichtbar
-    // übernommen (kein Hinweis-Banner): neuer SW aktiviert sich sofort, danach
-    // lädt die Seite einmalig neu, um die neue Version zu zeigen.
+    // ENTWICKLUNGSPHASE: Service Worker NICHT registrieren, sondern aktiv
+    // abmelden und alle Caches löschen. So lädt die E-Ink-App immer frisch
+    // vom Server — kein hartnäckiger Cache auf Geräten ohne „Cache leeren"
+    // (z. B. Kindle). Offline-Fähigkeit ist dafür vorerst deaktiviert.
+    // Wird wieder auf echte Registrierung umgestellt, wenn das Design steht.
     if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("sw.js").then((reg) => {
-          setInterval(() => reg.update().catch(() => {}), 60 * 60 * 1000);
-        }).catch(() => {});
-
-        let reloaded = false;
-        navigator.serviceWorker.addEventListener("controllerchange", () => {
-          if (reloaded) return; reloaded = true; window.location.reload();
-        });
-      });
+      navigator.serviceWorker.getRegistrations().then(function (regs) {
+        var hadSW = regs && regs.length > 0;
+        for (var i = 0; i < regs.length; i++) regs[i].unregister();
+        if (window.caches && caches.keys) {
+          caches.keys().then(function (keys) {
+            for (var j = 0; j < keys.length; j++) caches.delete(keys[j]);
+          }).then(function () {
+            // Einmaliger Reload, damit nach dem Entfernen des alten SW
+            // sofort die frische Server-Version erscheint.
+            if (hadSW && !sessionStorage.getItem("sw-purged")) {
+              sessionStorage.setItem("sw-purged", "1");
+              window.location.reload();
+            }
+          });
+        }
+      }).catch(function () {});
     }
   </script>
 </body>

@@ -1386,12 +1386,14 @@ body.dragging-active { user-select: none; -webkit-user-select: none; }
 /* Nur die aktuelle Seite zeigen; die anderen Übersichts-Seiten aus. */
 [data-theme="eink"] #dashboard [data-eink-page][data-eink-hidden] { display: none !important; }
 
-/* Jede Seite zeigt ihren Inhalt kompakt oben, nicht bildschirmfüllend gestreckt. */
+/* Jede Seite zeigt ihren Inhalt kompakt oben, nicht bildschirmfüllend gestreckt.
+   Mehrere Blöcke derselben Seite stapeln sich eng. */
 [data-theme="eink"] #dashboard [data-eink-page] {
   display: flex; flex-direction: column; justify-content: flex-start;
-  padding: 18px 6px 8px; margin: 0;
+  padding: 14px 6px 0; margin: 0;
   border: none; box-shadow: none;
 }
+[data-theme="eink"] #dashboard [data-eink-page] + [data-eink-page] { padding-top: 18px; }
 [data-theme="eink"] #dashboard [data-eink-page] h2 {
   font-size: 1rem; letter-spacing: 0.05em; margin: 0 0 10px;
 }

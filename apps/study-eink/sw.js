@@ -1,5 +1,5 @@
 /* Simple offline cache for the Study Tracker PWA. Bump CACHE on each release. */
-const CACHE = "study-tracker-eink-v1";
+const CACHE = "study-tracker-eink-v2";
 
 // Eigene Assets (same-origin) — werden beim Install vorab gecacht.
 // supabase-config.js liegt im geteilten Ordner (../shared), damit Launcher
@@ -8,6 +8,7 @@ const ASSETS = [
   "index.html",
   "styles.css",
   "app.js",
+  "eink.js",
   "../shared/supabase-config.js",
   "manifest.webmanifest",
   "icon.svg",
@@ -86,7 +87,27 @@ self.addEventListener("fetch", (e) => {
     return;
   }
 
-  // Eigene Assets: cache-first, Netz als Fallback.
+  // HTML-Navigationen: network-first, damit neue Versionen zuverlässig
+  // durchkommen (E-Ink-Browser erzwingen oft kein echtes Hard-Reload).
+  // Offline → aus dem Cache.
+  const isNavigation = e.request.mode === "navigate" ||
+    (e.request.headers.get("accept") || "").indexOf("text/html") !== -1;
+  if (isNavigation) {
+    e.respondWith(
+      fetch(e.request)
+        .then((res) => {
+          if (res && res.ok) {
+            const copy = res.clone();
+            caches.open(CACHE).then((c) => c.put(e.request, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(e.request).then((hit) => hit || caches.match("index.html")))
+    );
+    return;
+  }
+
+  // Übrige eigene Assets: cache-first, Netz als Fallback.
   e.respondWith(
     caches.match(e.request).then((hit) => hit || fetch(e.request).catch(() => hit))
   );

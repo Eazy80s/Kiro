@@ -19,7 +19,18 @@ Intervall-Timer mit vier Phasen (Fokus / Durchatmen im Wechsel):
 - Vier Kreise über der Zeit zeigen die Phase; erledigte + aktuelle sind gefüllt
 - In Pausenphasen steht „Durchatmen" über der Zeit
 - Phasen wechseln automatisch; beim Übergang ein sanfter, tiefer Ton (im Code erzeugt, kein Piepen)
+- Ring um die Zeit, der mit der Phase abläuft (leert sich)
 - Große MM:SS-Zeitanzeige, Start / Anhalten, Zurücksetzen
+- Nach vollem Intervall ein ruhiger Abschluss-Screen ("Geschafft")
+
+## Statistik
+
+Symbol oben rechts öffnet eine schlichte, rein textbasierte Statistik (keine Diagramme):
+
+- **Heute / Diese Woche / Dieser Monat / Dieses Jahr**: Fokus+Pausen-Zeit und abgeschlossene Intervalle
+- **Serie**: Tage in Folge mit mindestens einer abgelaufenen Fokus-Phase
+
+Zählregeln: Zeit wird pro vollständig abgelaufener Phase gutgeschrieben (Fokus *und* Pause). Intervalle zählen nur bei komplettem Durchlauf. Die Serie zählt, sobald eine Fokus-Phase ablief. Gespeichert lokal via `SharedPreferences` (offline).
 
 ## Technik
 

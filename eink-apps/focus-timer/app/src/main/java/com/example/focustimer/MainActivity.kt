@@ -346,10 +346,9 @@ private fun StatsScreen(stats: FocusStats, onBack: () -> Unit) {
         TextMMD(text = "Statistik", fontSize = 32.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(28.dp))
 
-        StatRow("Heute", s.todaySec, s.todayIv)
-        StatRow("Diese Woche", s.weekSec, s.weekIv)
-        StatRow("Dieser Monat", s.monthSec, s.monthIv)
-        StatRow("Dieses Jahr", s.yearSec, s.yearIv)
+        StatRow("Heute", s.todaySec)
+        StatRow("Diese Woche", s.weekSec)
+        StatRow("Dieser Monat", s.monthSec)
 
         Spacer(Modifier.height(20.dp))
         TextMMD(text = "Serie: ${s.streak} ${if (s.streak == 1) "Tag" else "Tage"}", fontSize = 22.sp, fontWeight = FontWeight.Bold)
@@ -362,14 +361,10 @@ private fun StatsScreen(stats: FocusStats, onBack: () -> Unit) {
 }
 
 @Composable
-private fun StatRow(label: String, seconds: Long, intervals: Int) {
+private fun StatRow(label: String, seconds: Long) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         TextMMD(text = label, fontSize = 16.sp, fontWeight = FontWeight.Medium)
-        TextMMD(
-            text = "${formatDuration(seconds)}  ·  $intervals ${if (intervals == 1) "Intervall" else "Intervalle"}",
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-        )
+        TextMMD(text = formatDuration(seconds), fontSize = 20.sp, fontWeight = FontWeight.Bold)
     }
 }
 

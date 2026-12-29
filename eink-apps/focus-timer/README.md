@@ -27,10 +27,10 @@ Intervall-Timer mit vier Phasen (Fokus / Durchatmen im Wechsel):
 
 Symbol oben rechts öffnet eine schlichte, rein textbasierte Statistik (keine Diagramme):
 
-- **Heute / Diese Woche / Dieser Monat / Dieses Jahr**: Fokus+Pausen-Zeit und abgeschlossene Intervalle
+- **Heute / Diese Woche / Dieser Monat**: Fokus+Pausen-Zeit
 - **Serie**: Tage in Folge mit mindestens einer abgelaufenen Fokus-Phase
 
-Zählregeln: Zeit wird pro vollständig abgelaufener Phase gutgeschrieben (Fokus *und* Pause). Intervalle zählen nur bei komplettem Durchlauf. Die Serie zählt, sobald eine Fokus-Phase ablief. Gespeichert lokal via `SharedPreferences` (offline).
+Zählregeln: Zeit wird pro vollständig abgelaufener Phase gutgeschrieben (Fokus *und* Pause). Die Serie zählt, sobald eine Fokus-Phase ablief. Gespeichert lokal via `SharedPreferences` (offline).
 
 ## Technik
 

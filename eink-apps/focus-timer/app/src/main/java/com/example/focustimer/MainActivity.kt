@@ -58,14 +58,27 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Eine Intervall-Vorlage: Fokus- und Pausenlänge in Minuten. */
-private data class Preset(val focusMin: Int, val breakMin: Int) {
-    val label get() = "$focusMin min"
+/**
+ * Eine Intervall-Vorlage: Fokus- und Pausenlänge in Minuten.
+ * Für die (temporäre) Test-Option können stattdessen Sekunden gesetzt werden.
+ */
+private data class Preset(
+    val focusMin: Int,
+    val breakMin: Int,
+    val testFocusSec: Int = 0,   // TODO TEST-ENTFERNEN
+    val testBreakSec: Int = 0,   // TODO TEST-ENTFERNEN
+    val testLabel: String? = null, // TODO TEST-ENTFERNEN
+) {
+    val label get() = testLabel ?: "$focusMin min"
+    fun focusMs() = if (testFocusSec > 0) testFocusSec * 1_000L else focusMin * 60_000L
+    fun breakMs() = if (testBreakSec > 0) testBreakSec * 1_000L else breakMin * 60_000L
 }
 
 private val PRESETS = listOf(
-    Preset(focusMin = 45, breakMin = 15),
     Preset(focusMin = 25, breakMin = 5),
+    Preset(focusMin = 45, breakMin = 15),
+    // TODO TEST-ENTFERNEN: schnelle Option zum Durchspielen (10 Sek Fokus / 5 Sek Pause).
+    Preset(focusMin = 0, breakMin = 0, testFocusSec = 10, testBreakSec = 5, testLabel = "Test"),
 )
 
 /** Die vier Phasen eines Intervalls, in Reihenfolge. true = Fokus, false = Pause. */
@@ -75,12 +88,11 @@ private val PHASE_IS_FOCUS = listOf(true, false, true, false)
 private fun FocusTimerScreen() {
     var preset by remember { mutableStateOf(PRESETS.first()) }
     var phase by remember { mutableIntStateOf(0) }          // 0..3
-    var remainingMs by remember { mutableStateOf(PRESETS.first().focusMin * 60_000L) }
+    var remainingMs by remember { mutableStateOf(PRESETS.first().focusMs()) }
     var running by remember { mutableStateOf(false) }
 
     fun phaseDurationMs(p: Preset, idx: Int): Long {
-        val min = if (PHASE_IS_FOCUS[idx]) p.focusMin else p.breakMin
-        return min * 60_000L
+        return if (PHASE_IS_FOCUS[idx]) p.focusMs() else p.breakMs()
     }
 
     // Ein Timer-Lauf pro (laufend + Phase). Beim Ablauf: Ton, nächste Phase

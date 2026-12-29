@@ -67,11 +67,12 @@
            an ein geöffnetes Fenster gebundene System-Benachrichtigung). -->
       <div id="due-notice" class="due-notice dash-full" hidden></div>
 
+      <!-- E-Ink: Übersicht als große, durchblätterbare Seiten (Prüfung / Fortschritt / Fokus). -->
       <!-- Prüfungs-Countdown (volle Breite) -->
-      <div id="countdown-card" class="countdown-card dash-full"></div>
+      <div id="countdown-card" class="countdown-card dash-full" data-eink-page="Nächste Prüfung"></div>
 
       <div class="dash-grid" id="dash-grid">
-        <section class="dash-block">
+        <section class="dash-block" data-eink-page="Fortschritt">
           <h2>Gesamtfortschritt</h2>
           <div class="progress-card">
             <div class="progress-label">
@@ -119,7 +120,7 @@
           <div id="planday-result" class="planday-result"></div>
         </section>
 
-        <section class="dash-block">
+        <section class="dash-block" data-eink-page="Fokus heute">
           <h2>Fokus heute</h2>
           <form id="quick-task-form" class="quick-task-form">
             <input type="text" id="quick-task-text" placeholder="Schnell eine Aufgabe für heute …" aria-label="Neue Aufgabe für heute" required />
@@ -139,6 +140,13 @@
           <div id="semester-stats" class="semester-stats"></div>
         </section>
       </div>
+
+      <!-- E-Ink-Seiten-Navigation (große Blätter-Flächen); nur im eink-Theme sichtbar, per eink.js gesteuert -->
+      <nav class="eink-pager" id="eink-pager" aria-label="Seiten blättern" hidden>
+        <button type="button" class="eink-pager-btn" data-eink-prev aria-label="Vorige Seite">‹</button>
+        <span class="eink-pager-label" id="eink-pager-label" aria-live="polite"></span>
+        <button type="button" class="eink-pager-btn" data-eink-next aria-label="Nächste Seite">›</button>
+      </nav>
     </section>
 
     <!-- KALENDER -->
@@ -490,6 +498,7 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
   <script src="../shared/supabase-config.js"></script>
   <script src="app.js"></script>
+  <script src="eink.js"></script>
   <script>
     // Service Worker registrieren. Updates werden automatisch & unsichtbar
     // übernommen (kein Hinweis-Banner): neuer SW aktiviert sich sofort, danach

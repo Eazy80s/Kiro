@@ -1135,6 +1135,8 @@ function renderDashboard() {
   renderPinnedTasks();
   renderAgenda();
   renderSemesterStats();
+  // E-Ink-Pager nach dem Neu-Rendern wieder korrekt einblenden (falls aktiv).
+  if (typeof window.einkPagerRefresh === "function") window.einkPagerRefresh();
 }
 
 // Spaltenlayout der Übersicht anwenden (1 oder 2) und die Umschalt-Buttons spiegeln.

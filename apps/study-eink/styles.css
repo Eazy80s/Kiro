@@ -1376,3 +1376,96 @@ body.dragging-active { user-select: none; -webkit-user-select: none; }
   background: #fff !important; border: 1px solid #000 !important;
   color: #000 !important; box-shadow: none !important;
 }
+
+/* ============================================================
+   E-INK  —  GROSSER, MINIMALISTISCHER SEITEN-STIL
+   Übersicht als einzeln durchblätterbare Vollbild-Seiten.
+   Große Schrift/Flächen im Stil der Demo-APK. (480 x 800)
+   ============================================================ */
+
+/* Nur die aktuelle Seite zeigen; die anderen Übersichts-Seiten aus. */
+[data-theme="eink"] #dashboard [data-eink-page][data-eink-hidden] { display: none !important; }
+
+/* Jede Seite füllt den Raum und zentriert ihren Inhalt großzügig. */
+[data-theme="eink"] #dashboard [data-eink-page] {
+  min-height: calc(100vh - 230px);
+  display: flex; flex-direction: column; justify-content: center;
+  padding: 8px 6px; margin: 0;
+  border: none; box-shadow: none;
+}
+[data-theme="eink"] #dashboard [data-eink-page] h2 {
+  font-size: 1.1rem; letter-spacing: 0.05em; margin: 0 0 14px;
+}
+
+/* --- Seite: Nächste Prüfung (riesige Zahl, wie APK) --- */
+[data-theme="eink"] .countdown-card[data-eink-page] {
+  background: #fff !important; color: #000 !important;
+  border: 3px solid #000 !important; border-radius: 10px;
+  text-align: center; gap: 6px;
+}
+[data-theme="eink"] .countdown-card .cd-days {
+  font-size: 4.2rem !important; font-weight: 800; line-height: 1; color: #000 !important;
+}
+[data-theme="eink"] .countdown-card .muted { color: #000 !important; font-size: 1rem; }
+[data-theme="eink"] .countdown-card .cd-info { text-align: center; margin-top: 10px; }
+[data-theme="eink"] .countdown-card .cd-title { font-size: 1.4rem; font-weight: 700; }
+[data-theme="eink"] .countdown-card .cd-date { font-size: 1.05rem; color: #000 !important; }
+
+/* --- Seite: Fortschritt (große Prozentzahl + dicker Balken) --- */
+[data-theme="eink"] #dashboard [data-eink-page="Fortschritt"] .progress-label {
+  font-size: 1.2rem; font-weight: 700; margin-bottom: 10px;
+}
+[data-theme="eink"] #dashboard [data-eink-page="Fortschritt"] #overall-percent {
+  font-size: 2.6rem; font-weight: 800;
+}
+[data-theme="eink"] #dashboard [data-eink-page="Fortschritt"] .progress-bar.big {
+  height: 28px; border: 3px solid #000; background: #fff;
+}
+[data-theme="eink"] #dashboard [data-eink-page="Fortschritt"] .muted { font-size: 1rem; color: #000 !important; }
+
+/* --- Seite: Fokus heute (große, gut tippbare Aufgaben) --- */
+[data-theme="eink"] #dashboard [data-eink-page="Fokus heute"] .quick-task-form { gap: 8px; margin-bottom: 14px; }
+[data-theme="eink"] #dashboard [data-eink-page="Fokus heute"] .quick-task-form input[type=text] {
+  font-size: 1.1rem; padding: 12px; border: 2px solid #000;
+}
+[data-theme="eink"] #dashboard [data-eink-page="Fokus heute"] .quick-task-form .primary-btn {
+  font-size: 1.4rem; min-width: 56px; border: 2px solid #000; background: #fff; color: #000;
+}
+[data-theme="eink"] .focus-list li {
+  padding: 16px 6px; font-size: 1.2rem;
+  border-bottom: 2px solid #000;
+}
+[data-theme="eink"] .focus-list input[type=checkbox] {
+  width: 28px; height: 28px; flex: 0 0 auto;
+}
+
+/* --- Große Blätter-Navigation (‹ Titel ›) --- */
+[data-theme="eink"] .eink-pager {
+  position: fixed; left: 0; right: 0; bottom: 64px;  /* über der Tab-Leiste */
+  display: flex; align-items: stretch; gap: 0;
+  background: #fff; border-top: 2px solid #000;
+  z-index: 40;
+}
+[data-theme="eink"] .eink-pager-btn {
+  flex: 0 0 72px; font-size: 2rem; font-weight: 800;
+  background: #fff; color: #000; border: none;
+  border-right: 2px solid #000; cursor: pointer; padding: 14px 0;
+}
+[data-theme="eink"] .eink-pager-btn:last-child { border-right: none; border-left: 2px solid #000; }
+[data-theme="eink"] .eink-pager-btn:active { background: #000; color: #fff; }
+[data-theme="eink"] .eink-pager-label {
+  flex: 1; display: flex; align-items: center; justify-content: center;
+  font-size: 1.05rem; font-weight: 700; text-align: center;
+}
+
+/* --- Größere untere Haupt-Tableiste --- */
+[data-theme="eink"] .sidebar { padding: 0; }
+[data-theme="eink"] .tab-btn {
+  padding: 18px 2px; font-size: 0.95rem; font-weight: 700;
+}
+/* Kalender & Einstellungen vorerst aus der Hauptleiste nehmen (per JS erreichbar/später). */
+[data-theme="eink"] #tab-calendar,
+[data-theme="eink"] #tab-settings { display: none; }
+
+/* Platz schaffen, damit Pager + Tableiste nichts überdecken. */
+[data-theme="eink"] main { padding-bottom: 150px; }

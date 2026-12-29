@@ -1,0 +1,12 @@
+# Android / Gradle build artifacts
+build/
+app/build/
+.gradle/
+
+# Local machine config (SDK path)
+local.properties
+
+# IDE
+.idea/
+*.iml
+.DS_Store

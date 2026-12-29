@@ -54,23 +54,33 @@ object SoftChime {
     }
 
     private fun buildTone(): ShortArray {
-        val durationSec = 1.1
+        val durationSec = 2.6                // länger, damit genug Platz zum Ausklingen ist
         val count = (SAMPLE_RATE * durationSec).toInt()
         val out = ShortArray(count)
 
-        val base = 396.0      // tiefe, warme Grundfrequenz
-        val fifth = base * 1.5 // sanfte Quint, leiser beigemischt
+        val base = 330.0       // tiefer und wärmer als zuvor (396 -> 330 Hz)
+        val fifth = base * 1.5 // sanfte Quint, nur leicht beigemischt
+
+        // Zusätzliches, explizites lineares Fade-out über den letzten Teil,
+        // damit der Ton garantiert sanft und ohne Kante ausläuft.
+        val fadeOutSec = 1.8
+        val fadeStart = count - (SAMPLE_RATE * fadeOutSec).toInt()
 
         for (i in 0 until count) {
             val t = i.toDouble() / SAMPLE_RATE
-            // Weiche Hüllkurve: schnelles, aber nicht hartes Einblenden,
-            // langes exponentielles Ausklingen – kein abruptes Klicken.
-            val attack = (1.0 - exp(-t / 0.04)).coerceIn(0.0, 1.0)
-            val decay = exp(-t / 0.42)
-            val env = attack * decay
+            // Weiches Einblenden (etwas langsamer) + langes exponentielles Ausklingen.
+            val attack = (1.0 - exp(-t / 0.08)).coerceIn(0.0, 1.0)
+            val decay = exp(-t / 0.95)
+            var env = attack * decay
 
-            val tone = sin(2 * PI * base * t) + 0.35 * sin(2 * PI * fifth * t)
-            val v = env * tone * 0.28 // insgesamt leise
+            // Linearer Fade-out zusätzlich, läuft sauber auf 0 aus.
+            if (i >= fadeStart) {
+                val f = 1.0 - (i - fadeStart).toDouble() / (count - fadeStart)
+                env *= f.coerceIn(0.0, 1.0)
+            }
+
+            val tone = sin(2 * PI * base * t) + 0.3 * sin(2 * PI * fifth * t)
+            val v = env * tone * 0.22 // insgesamt leiser als zuvor (0.28 -> 0.22)
             out[i] = (v * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                 .toShort()

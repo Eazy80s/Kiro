@@ -90,6 +90,7 @@ private fun FocusTimerScreen() {
     var phase by remember { mutableIntStateOf(0) }          // 0..3
     var remainingMs by remember { mutableStateOf(PRESETS.first().focusMs()) }
     var running by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf(false) }      // Abschluss-Screen nach Phase 4
 
     fun phaseDurationMs(p: Preset, idx: Int): Long {
         return if (PHASE_IS_FOCUS[idx]) p.focusMs() else p.breakMs()
@@ -109,10 +110,9 @@ private fun FocusTimerScreen() {
                         remainingMs = phaseDurationMs(preset, phase)
                         // running bleibt true -> nächste Phase läuft automatisch weiter
                     } else {
-                        // Intervall fertig: zurück auf Anfang, angehalten.
+                        // Intervall fertig: Abschluss-Screen zeigen.
                         running = false
-                        phase = 0
-                        remainingMs = phaseDurationMs(preset, 0)
+                        finished = true
                     }
                 }
             }.start()
@@ -123,6 +123,7 @@ private fun FocusTimerScreen() {
     fun selectPreset(p: Preset) {
         preset = p
         running = false
+        finished = false
         phase = 0
         remainingMs = phaseDurationMs(p, 0)
     }
@@ -134,8 +135,15 @@ private fun FocusTimerScreen() {
 
     fun reset() {
         running = false
+        finished = false
         phase = 0
         remainingMs = phaseDurationMs(preset, 0)
+    }
+
+    // Abschluss-Screen nach dem vierten Phasenende.
+    if (finished) {
+        CompletionScreen(onDone = { reset() })
+        return
     }
 
     val isBreak = !PHASE_IS_FOCUS[phase]
@@ -241,6 +249,35 @@ private fun PresetButton(label: String, selected: Boolean, onClick: () -> Unit) 
         colors = if (selected) ButtonDefaultsMMD.buttonColors() else ButtonDefaultsMMD.outlinedButtonColors(),
     ) {
         TextMMD(text = label, fontSize = 18.sp)
+    }
+}
+
+/** Abschluss-Screen nach einem vollständigen Intervall. Ruhig, kein Jubel. */
+@Composable
+private fun CompletionScreen(onDone: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        TextMMD(
+            text = "Geschafft",
+            fontSize = 44.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+        Spacer(Modifier.height(48.dp))
+        ButtonMMD(
+            onClick = onDone,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(72.dp),
+        ) {
+            TextMMD(text = "Beenden", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        }
     }
 }
 

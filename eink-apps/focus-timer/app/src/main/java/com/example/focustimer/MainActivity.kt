@@ -4,7 +4,9 @@ import android.os.Bundle
 import android.os.CountDownTimer
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -24,17 +26,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mudita.mmd.ThemeMMD
+import com.mudita.mmd.components.buttons.ButtonDefaultsMMD
 import com.mudita.mmd.components.buttons.ButtonMMD
 import com.mudita.mmd.components.text.TextMMD
 
 /**
- * Fokus – ein minimalistischer Fokus-Timer im Stil der Mudita Mindful Design.
- * Eine Aufgabe, ein Bildschirm: Zeit wählen, starten, fertig.
+ * Fokus – ein minimalistischer Intervall-Timer im Stil der Mudita Mindful Design.
+ *
+ * Ein Intervall besteht aus vier Phasen (Fokus / Durchatmen im Wechsel):
+ *   45 min: 45 → 15 → 45 → 15      25 min: 25 → 5 → 25 → 5
+ * Vier Kreise über der Zeit zeigen den Fortschritt; bei Pausenphasen steht
+ * zusätzlich "Durchatmen". Bei jedem Phasenwechsel ein sanfter Ton.
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -49,43 +58,75 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Die wählbaren Fokus-Längen in Minuten. Bewusst wenige, klare Optionen. */
-private val PRESETS_MIN = listOf(25, 15, 45)
+/** Eine Intervall-Vorlage: Fokus- und Pausenlänge in Minuten. */
+private data class Preset(val focusMin: Int, val breakMin: Int) {
+    val label get() = "$focusMin min"
+}
+
+private val PRESETS = listOf(
+    Preset(focusMin = 45, breakMin = 15),
+    Preset(focusMin = 25, breakMin = 5),
+)
+
+/** Die vier Phasen eines Intervalls, in Reihenfolge. true = Fokus, false = Pause. */
+private val PHASE_IS_FOCUS = listOf(true, false, true, false)
 
 @Composable
 private fun FocusTimerScreen() {
-    // Gewählte Länge (ms) und Restzeit (ms).
-    var selectedMin by remember { mutableIntStateOf(PRESETS_MIN.first()) }
-    var remainingMs by remember { mutableStateOf(PRESETS_MIN.first() * 60_000L) }
+    var preset by remember { mutableStateOf(PRESETS.first()) }
+    var phase by remember { mutableIntStateOf(0) }          // 0..3
+    var remainingMs by remember { mutableStateOf(PRESETS.first().focusMin * 60_000L) }
     var running by remember { mutableStateOf(false) }
 
-    // Timer-Tick: zählt sekündlich herunter. Wird beim Verlassen sauber beendet.
-    DisposableEffect(running, selectedMin) {
+    fun phaseDurationMs(p: Preset, idx: Int): Long {
+        val min = if (PHASE_IS_FOCUS[idx]) p.focusMin else p.breakMin
+        return min * 60_000L
+    }
+
+    // Ein Timer-Lauf pro (laufend + Phase). Beim Ablauf: Ton, nächste Phase
+    // automatisch starten – oder nach Phase 4 das Intervall beenden.
+    DisposableEffect(running, phase, preset) {
         var timer: CountDownTimer? = null
         if (running) {
             timer = object : CountDownTimer(remainingMs, 1_000L) {
                 override fun onTick(msLeft: Long) { remainingMs = msLeft }
-                override fun onFinish() { remainingMs = 0L; running = false }
+                override fun onFinish() {
+                    SoftChime.play() // sanfter Übergangston
+                    if (phase < PHASE_IS_FOCUS.lastIndex) {
+                        phase += 1
+                        remainingMs = phaseDurationMs(preset, phase)
+                        // running bleibt true -> nächste Phase läuft automatisch weiter
+                    } else {
+                        // Intervall fertig: zurück auf Anfang, angehalten.
+                        running = false
+                        phase = 0
+                        remainingMs = phaseDurationMs(preset, 0)
+                    }
+                }
             }.start()
         }
         onDispose { timer?.cancel() }
     }
 
-    fun selectPreset(min: Int) {
-        selectedMin = min
+    fun selectPreset(p: Preset) {
+        preset = p
         running = false
-        remainingMs = min * 60_000L
+        phase = 0
+        remainingMs = phaseDurationMs(p, 0)
     }
 
     fun toggleRunning() {
-        if (remainingMs <= 0L) remainingMs = selectedMin * 60_000L
+        if (remainingMs <= 0L) remainingMs = phaseDurationMs(preset, phase)
         running = !running
     }
 
     fun reset() {
         running = false
-        remainingMs = selectedMin * 60_000L
+        phase = 0
+        remainingMs = phaseDurationMs(preset, 0)
     }
+
+    val isBreak = !PHASE_IS_FOCUS[phase]
 
     Column(
         modifier = Modifier
@@ -94,6 +135,22 @@ private fun FocusTimerScreen() {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        // Vier Phasen-Kreise: aktuelle + erledigte gefüllt, kommende leer.
+        PhaseDots(current = phase, total = PHASE_IS_FOCUS.size)
+
+        Spacer(Modifier.height(20.dp))
+
+        // "Durchatmen" nur in Pausenphasen; sonst Platzhalterhöhe halten.
+        TextMMD(
+            text = if (isBreak) "Durchatmen" else "",
+            fontSize = 22.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Spacer(Modifier.height(8.dp))
+
         // Große Zeitanzeige MM:SS.
         TextMMD(
             text = formatTime(remainingMs),
@@ -105,67 +162,79 @@ private fun FocusTimerScreen() {
 
         Spacer(Modifier.height(32.dp))
 
-        // Preset-Auswahl: wenige, klare Optionen nebeneinander.
+        // Zwei Intervall-Optionen.
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
         ) {
-            PRESETS_MIN.forEach { min ->
+            PRESETS.forEach { p ->
                 PresetButton(
-                    label = "$min min",
-                    selected = min == selectedMin,
-                    onClick = { selectPreset(min) },
+                    label = p.label,
+                    selected = p == preset,
+                    onClick = { selectPreset(p) },
                 )
             }
         }
 
         Spacer(Modifier.height(32.dp))
 
-        // Hauptaktion: Start/Pause.
         ButtonMMD(
             onClick = { toggleRunning() },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(72.dp),
         ) {
-            TextMMD(text = if (running) "Pause" else "Start", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            TextMMD(text = if (running) "Anhalten" else "Start", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         }
 
         Spacer(Modifier.height(16.dp))
 
-        // Zurücksetzen.
         ButtonMMD(
             onClick = { reset() },
             modifier = Modifier
                 .fillMaxWidth()
                 .height(64.dp),
+            colors = ButtonDefaultsMMD.outlinedButtonColors(),
         ) {
             TextMMD(text = "Zurücksetzen", fontSize = 22.sp)
         }
     }
 }
 
-/** Preset-Knopf: schlicht, der gewählte ist deutlich markiert. */
+/** Vier Kreise: Index < current oder == current gefüllt, sonst nur Umriss. */
+@Composable
+private fun PhaseDots(current: Int, total: Int) {
+    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        val fg = MaterialTheme.colorScheme.onBackground
+        for (i in 0 until total) {
+            val filled = i <= current
+            Canvas(modifier = Modifier.size(20.dp)) {
+                val r = size.minDimension / 2f
+                if (filled) {
+                    drawCircle(color = fg, radius = r)
+                } else {
+                    drawCircle(color = fg, radius = r - 1.5f, style = Stroke(width = 3f))
+                }
+            }
+        }
+    }
+}
+
+/** Preset-Knopf: der gewählte ist gefüllt, die anderen nur umrandet. */
 @Composable
 private fun PresetButton(label: String, selected: Boolean, onClick: () -> Unit) {
-    // Der aktive Preset wird invertiert (gefüllt) gezeigt; MMD kümmert sich um Schwarz/Weiß.
     ButtonMMD(
         onClick = onClick,
-        enabled = true,
         modifier = Modifier.height(56.dp),
-        colors = if (selected) {
-            com.mudita.mmd.components.buttons.ButtonDefaultsMMD.buttonColors()
-        } else {
-            com.mudita.mmd.components.buttons.ButtonDefaultsMMD.outlinedButtonColors()
-        },
+        colors = if (selected) ButtonDefaultsMMD.buttonColors() else ButtonDefaultsMMD.outlinedButtonColors(),
     ) {
         TextMMD(text = label, fontSize = 18.sp)
     }
 }
 
-/** ms -> "MM:SS". */
+/** ms -> "MM:SS" (aufgerundet, damit die volle Minute beim Start erscheint). */
 private fun formatTime(ms: Long): String {
-    val totalSec = (ms + 999) / 1000 // aufrunden, damit 25:00 statt 24:59 beim Start
+    val totalSec = (ms + 999) / 1000
     val m = totalSec / 60
     val s = totalSec % 60
     return "%02d:%02d".format(m, s)

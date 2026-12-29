@@ -12,9 +12,14 @@ Nach dem Mudita-Prinzip „Single Usage Device": minimalistisch, fokussiert, ein
 
 ## Funktion
 
-- Große MM:SS-Zeitanzeige
-- Drei Fokus-Längen zur Wahl: 25 / 15 / 45 Minuten
-- Start / Pause und Zurücksetzen
+Intervall-Timer mit vier Phasen (Fokus / Durchatmen im Wechsel):
+
+- Zwei Optionen: **45 min** (Pause 15 min) und **25 min** (Pause 5 min)
+- Ablauf je Intervall: `Fokus → Durchatmen → Fokus → Durchatmen`
+- Vier Kreise über der Zeit zeigen die Phase; erledigte + aktuelle sind gefüllt
+- In Pausenphasen steht „Durchatmen" über der Zeit
+- Phasen wechseln automatisch; beim Übergang ein sanfter, tiefer Ton (im Code erzeugt, kein Piepen)
+- Große MM:SS-Zeitanzeige, Start / Anhalten, Zurücksetzen
 
 ## Technik
 

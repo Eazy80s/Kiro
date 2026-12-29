@@ -141,12 +141,6 @@
         </section>
       </div>
 
-      <!-- E-Ink-Seiten-Navigation (große Blätter-Flächen); nur im eink-Theme sichtbar, per eink.js gesteuert -->
-      <nav class="eink-pager" id="eink-pager" aria-label="Seiten blättern" hidden>
-        <button type="button" class="eink-pager-btn" data-eink-prev aria-label="Vorige Seite">‹</button>
-        <span class="eink-pager-label" id="eink-pager-label" aria-live="polite"></span>
-        <button type="button" class="eink-pager-btn" data-eink-next aria-label="Nächste Seite">›</button>
-      </nav>
     </section>
 
     <!-- KALENDER -->
@@ -234,6 +228,7 @@
 
     <!-- POMODORO -->
     <section id="pomodoro" class="tab-panel" role="tabpanel" aria-labelledby="tab-pomodoro" tabindex="0">
+      <div class="pomo-eink-page" data-eink-page="Timer">
       <h2>Fokus-Timer</h2>
       <div class="pomodoro-card">
         <div class="pomo-mode-tabs">
@@ -254,7 +249,7 @@
         <div id="pomo-count" class="pomo-count">Abgeschlossene Fokus-Einheiten: 0</div>
 
         <!-- Kompakter Fokus-Radio-Player (nur sichtbar, wenn ein Stream hinterlegt ist) -->
-        <div id="radio-player" class="radio-player" hidden>
+        <div id="radio-player" class="radio-player eink-hide" hidden>
           <button id="radio-toggle" class="icon-btn" title="Wiedergabe" aria-label="Radio abspielen/pausieren">▶</button>
           <span id="radio-label" class="radio-label muted"></span>
           <input type="range" id="radio-volume" min="0" max="1" step="0.05" value="0.6" aria-label="Lautstärke" />
@@ -262,6 +257,23 @@
         </div>
       </div>
 
+      <!-- E-Ink: Timer-Zeiten direkt auf der Timer-Seite (aus dem Akkordeon hochgeholt) -->
+      <form id="pomo-settings" class="pomo-settings pomo-eink-durations">
+        <label>Fokus
+          <input type="number" id="dur-focus" min="1" max="180" step="1" />
+        </label>
+        <label>Kurze Pause
+          <input type="number" id="dur-short" min="1" max="60" step="1" />
+        </label>
+        <label>Lange Pause
+          <input type="number" id="dur-long" min="1" max="120" step="1" />
+        </label>
+        <button type="submit" class="primary-btn">Zeiten speichern</button>
+      </form>
+      <p id="pomo-status" class="muted"></p>
+      </div>
+
+      <div class="pomo-eink-page" data-eink-page="Lernzeit">
       <h2>Lernzeit</h2>
       <div class="pomodoro-card studytime-card">
         <div class="today-time">
@@ -276,46 +288,32 @@
           <button id="stats-today" class="ghost-btn">Heute</button>
         </div>
         <div id="study-stats" class="study-stats"></div>
-        <p class="muted study-note">Fokus-Minuten zählen als Lernzeit, Pausen nicht. Mit ‹ › andere Tage ansehen. Die Balken-Ziele kannst du in den Einstellungen anpassen.</p>
+        <p class="muted study-note">Fokus-Minuten zählen als Lernzeit, Pausen nicht.</p>
+      </div>
       </div>
 
-      <h2>Lernzeit im Jahr</h2>
-      <div class="pomodoro-card">
-        <div id="study-heatmap" class="study-heatmap"></div>
-      </div>
+      <!-- E-Ink: dichte Auswertungen (Heatmap/Verlauf/je Modul) ausgeblendet -->
+      <div class="eink-hide">
+        <h2>Lernzeit im Jahr</h2>
+        <div class="pomodoro-card">
+          <div id="study-heatmap" class="study-heatmap"></div>
+        </div>
 
-      <div class="pomo-two-col">
-        <div class="pomo-col">
-          <h2>Verlauf (14 Tage)</h2>
-          <div class="pomodoro-card">
-            <div id="study-chart" class="study-chart"></div>
+        <div class="pomo-two-col">
+          <div class="pomo-col">
+            <h2>Verlauf (14 Tage)</h2>
+            <div class="pomodoro-card">
+              <div id="study-chart" class="study-chart"></div>
+            </div>
+          </div>
+          <div class="pomo-col">
+            <h2>Lernzeit je Modul</h2>
+            <div class="pomodoro-card">
+              <div id="study-per-module" class="study-stats"></div>
+            </div>
           </div>
         </div>
-        <div class="pomo-col">
-          <h2>Lernzeit je Modul</h2>
-          <div class="pomodoro-card">
-            <div id="study-per-module" class="study-stats"></div>
-          </div>
-        </div>
       </div>
-
-      <details class="pomo-settings-details">
-        <summary>Eigene Timer-Zeiten anpassen</summary>
-        <p class="muted">Lege eigene Längen in Minuten fest. Änderungen gelten sofort und werden gespeichert.</p>
-        <form id="pomo-settings" class="pomo-settings">
-          <label>Fokus
-            <input type="number" id="dur-focus" min="1" max="180" step="1" />
-          </label>
-          <label>Kurze Pause
-            <input type="number" id="dur-short" min="1" max="60" step="1" />
-          </label>
-          <label>Lange Pause
-            <input type="number" id="dur-long" min="1" max="120" step="1" />
-          </label>
-          <button type="submit" class="primary-btn">Zeiten speichern</button>
-        </form>
-        <p id="pomo-status" class="muted"></p>
-      </details>
     </section>
 
     <!-- EINSTELLUNGEN (als Akkordeon) -->
@@ -475,6 +473,14 @@
         <button id="reset-btn" class="danger-btn">Alle Daten löschen</button>
       </details>
     </section>
+
+    <!-- Gemeinsame E-Ink-Seiten-Navigation (blättert die [data-eink-page]-Seiten
+         des gerade aktiven Tabs); nur im eink-Theme sichtbar, per eink.js gesteuert -->
+    <nav class="eink-pager" id="eink-pager" aria-label="Seiten blättern" hidden>
+      <button type="button" class="eink-pager-btn" data-eink-prev aria-label="Vorige Seite">‹</button>
+      <span class="eink-pager-label" id="eink-pager-label" aria-live="polite"></span>
+      <button type="button" class="eink-pager-btn" data-eink-next aria-label="Nächste Seite">›</button>
+    </nav>
     </main>
   </div>
 

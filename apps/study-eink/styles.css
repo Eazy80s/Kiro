@@ -1383,8 +1383,8 @@ body.dragging-active { user-select: none; -webkit-user-select: none; }
    Große Schrift/Flächen im Stil der Demo-APK. (480 x 800)
    ============================================================ */
 
-/* Nur die aktuelle Seite zeigen; die anderen Übersichts-Seiten aus. */
-[data-theme="eink"] #dashboard [data-eink-page][data-eink-hidden] { display: none !important; }
+/* Nur die aktuelle Seite zeigen; alle anderen Seiten des aktiven Tabs aus. */
+[data-theme="eink"] [data-eink-page][data-eink-hidden] { display: none !important; }
 
 /* Jede Seite zeigt ihren Inhalt kompakt oben, nicht bildschirmfüllend gestreckt.
    Mehrere Blöcke derselben Seite stapeln sich eng. */
@@ -1470,3 +1470,75 @@ body.dragging-active { user-select: none; -webkit-user-select: none; }
 
 /* Platz schaffen, damit Pager + Tableiste nichts überdecken. */
 [data-theme="eink"] main { padding-bottom: 150px; }
+
+/* ============================================================
+   E-INK  —  POMODORO (Timer-Seite groß, Lernzeit-Seite kompakt)
+   ============================================================ */
+
+/* Seiten-Container auch außerhalb des Dashboards (Pomodoro etc.). */
+[data-theme="eink"] #pomodoro [data-eink-page] {
+  display: flex; flex-direction: column; justify-content: flex-start;
+  padding: 14px 6px 0;
+}
+
+/* Timer-Karte: flach, großer Rahmen, keine Farbe. */
+[data-theme="eink"] #pomodoro .pomodoro-card {
+  background: #fff !important; border: 2px solid #000 !important;
+  box-shadow: none !important; border-radius: 10px; padding: 16px;
+}
+[data-theme="eink"] #pomodoro h2 { font-size: 1rem; letter-spacing: 0.05em; margin: 0 0 10px; }
+
+/* Große Zeitanzeige, wie APK. */
+[data-theme="eink"] #pomo-time {
+  font-size: 3.4rem !important; font-weight: 800; color: #000;
+  text-align: center; margin: 6px 0 12px;
+}
+
+/* Modus-Umschalter: flache, gerahmte Buttons statt Pille. */
+[data-theme="eink"] .pomo-mode-tabs {
+  background: #fff !important; padding: 0; gap: 0; border: 2px solid #000; border-radius: 8px; overflow: hidden;
+  display: flex; margin-bottom: 8px;
+}
+[data-theme="eink"] .pomo-mode-tabs button {
+  flex: 1; color: #000; font-size: 0.9rem; padding: 10px 4px; border-right: 2px solid #000;
+}
+[data-theme="eink"] .pomo-mode-tabs button:last-child { border-right: none; }
+[data-theme="eink"] .pomo-mode-tabs button.active {
+  background: #000 !important; color: #fff !important; box-shadow: none !important;
+}
+
+/* Große Start/Zurücksetzen-Buttons. */
+[data-theme="eink"] .pomo-controls { gap: 10px; margin-top: 12px; }
+[data-theme="eink"] .pomo-controls .primary-btn,
+[data-theme="eink"] .pomo-controls .secondary-btn {
+  flex: 1; font-size: 1.3rem; padding: 16px 0; border: 2px solid #000 !important;
+  background: #fff !important; color: #000 !important; border-radius: 8px;
+}
+[data-theme="eink"] .pomo-controls .primary-btn { background: #000 !important; color: #fff !important; }
+
+[data-theme="eink"] .pomo-module-row { margin-top: 12px; font-size: 1rem; }
+[data-theme="eink"] .pomo-module-row select {
+  font-size: 1.05rem; padding: 10px; border: 2px solid #000; width: 100%; margin-top: 4px;
+}
+[data-theme="eink"] #pomo-count { margin-top: 10px; font-size: 0.95rem; color: #000; }
+
+/* Timer-Zeiten direkt auf der Timer-Seite: 3 kompakte Felder nebeneinander. */
+[data-theme="eink"] .pomo-eink-durations {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-top: 14px;
+}
+[data-theme="eink"] .pomo-eink-durations label {
+  flex: 1 1 28%; display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; color: #000;
+}
+[data-theme="eink"] .pomo-eink-durations input {
+  font-size: 1.1rem; padding: 10px; border: 2px solid #000; width: 100%; text-align: center;
+}
+[data-theme="eink"] .pomo-eink-durations .primary-btn {
+  flex: 1 1 100%; font-size: 1.05rem; padding: 12px; border: 2px solid #000 !important;
+  background: #000 !important; color: #fff !important; margin-top: 4px;
+}
+
+/* Lernzeit-Seite: große heutige Zahl. */
+[data-theme="eink"] #study-today { font-size: 2.2rem !important; font-weight: 800; }
+[data-theme="eink"] #pomodoro .today-time { font-size: 1.05rem; }
+[data-theme="eink"] #pomodoro .stats-nav { margin: 12px 0; }
+[data-theme="eink"] #pomodoro .stats-nav .icon-btn { width: 44px; height: 44px; font-size: 1.3rem; border: 2px solid #000; }

@@ -1,7 +1,9 @@
 package com.example.focustimer
 
+import android.content.Context
 import android.os.Bundle
-import android.os.CountDownTimer
+import android.os.SystemClock
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -21,6 +23,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +35,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -110,47 +114,61 @@ private val PHASE_IS_FOCUS = listOf(true, false, true, false)
 
 @Composable
 private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
-    var preset by remember { mutableStateOf(PRESETS.first()) }
+    val context = LocalContext.current
+    // Zuletzt gewählte Länge merken.
+    var preset by remember { mutableStateOf(loadLastPreset(context)) }
     var phase by remember { mutableIntStateOf(0) }          // 0..3
-    var remainingMs by remember { mutableStateOf(PRESETS.first().focusMs()) }
+    var remainingMs by remember { mutableStateOf(preset.focusMs()) }
     var running by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }      // Abschluss-Screen nach Phase 4
+    // Ziel-Zeitpunkt (elapsedRealtime), an dem die laufende Phase endet.
+    var phaseEndAt by remember { mutableStateOf(0L) }
 
     fun phaseDurationMs(p: Preset, idx: Int): Long =
         if (PHASE_IS_FOCUS[idx]) p.focusMs() else p.breakMs()
 
-    // Ein Timer-Lauf pro (laufend + Phase). Beim Ablauf: Statistik buchen,
-    // Ton, nächste Phase automatisch – oder nach Phase 4 das Intervall beenden.
-    DisposableEffect(running, phase, preset) {
-        var timer: CountDownTimer? = null
-        if (running) {
-            timer = object : CountDownTimer(remainingMs, 1_000L) {
-                override fun onTick(msLeft: Long) { remainingMs = msLeft }
-                override fun onFinish() {
-                    val wasFocus = PHASE_IS_FOCUS[phase]
-                    // Zeit nur für vollständig abgelaufene Phasen gutschreiben.
-                    stats.addPhaseSeconds(preset.phaseSeconds(wasFocus))
-                    if (wasFocus) stats.markFocusPhaseDone()
+    // Zeitstempel-basierte Uhr: läuft auch nach Bildschirm-Aus / Hintergrund
+    // korrekt weiter, weil die Restzeit aus der echten Uhr berechnet wird.
+    // Behandelt auch mehrere in einer Pause übersprungene Phasen sauber.
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        while (true) {
+            val now = SystemClock.elapsedRealtime()
+            var left = phaseEndAt - now
+            if (left > 0L) {
+                remainingMs = left
+                kotlinx.coroutines.delay(200L)
+                continue
+            }
+            // Phase ist (ggf. während des Schlafs) abgelaufen.
+            val wasFocus = PHASE_IS_FOCUS[phase]
+            stats.addPhaseSeconds(preset.phaseSeconds(wasFocus))
+            if (wasFocus) stats.markFocusPhaseDone()
+            SoftChime.play()
 
-                    SoftChime.play() // sanfter Übergangston
-                    if (phase < PHASE_IS_FOCUS.lastIndex) {
-                        phase += 1
-                        remainingMs = phaseDurationMs(preset, phase)
-                        // running bleibt true -> nächste Phase läuft automatisch weiter
-                    } else {
-                        // Intervall komplett abgeschlossen.
-                        stats.addCompletedInterval()
-                        running = false
-                        finished = true
-                    }
-                }
-            }.start()
+            if (phase < PHASE_IS_FOCUS.lastIndex) {
+                val nextPhase = phase + 1
+                phase = nextPhase
+                // Neue Phase relativ zum bisherigen Ende ansetzen (kein Drift,
+                // auch wenn mehrere Phasen im Hintergrund vergingen).
+                phaseEndAt += phaseDurationMs(preset, nextPhase)
+                remainingMs = (phaseEndAt - SystemClock.elapsedRealtime()).coerceAtLeast(0L)
+            } else {
+                stats.addCompletedInterval()
+                running = false
+                finished = true
+                SoftChime.play() // zusätzlicher ruhiger Ton zum Abschluss
+                return@LaunchedEffect
+            }
         }
-        onDispose { timer?.cancel() }
     }
+
+    // Bildschirm während eines Laufs anlassen (kein Einschlafen mitten im Fokus).
+    KeepScreenOn(active = running)
 
     fun selectPreset(p: Preset) {
         preset = p
+        saveLastPreset(context, p)
         running = false
         finished = false
         phase = 0
@@ -159,6 +177,10 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
 
     fun toggleRunning() {
         if (remainingMs <= 0L) remainingMs = phaseDurationMs(preset, phase)
+        if (!running) {
+            // Start/Fortsetzen: Endzeitpunkt aus der aktuellen Restzeit ableiten.
+            phaseEndAt = SystemClock.elapsedRealtime() + remainingMs
+        }
         running = !running
     }
 
@@ -326,11 +348,35 @@ private fun CompletionScreen(onDone: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
+        EnsoSymbol(modifier = Modifier.size(140.dp))
+        Spacer(Modifier.height(32.dp))
         TextMMD(text = "Geschafft", fontSize = 44.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(48.dp))
         ButtonMMD(onClick = onDone, modifier = Modifier.fillMaxWidth().height(72.dp)) {
             TextMMD(text = "Beenden", fontSize = 26.sp, fontWeight = FontWeight.Bold)
         }
+    }
+}
+
+/** Enso-artiger, leicht offener Kreis – ruhiges Zen-Symbol für Vollendung. */
+@Composable
+private fun EnsoSymbol(modifier: Modifier = Modifier) {
+    val fg = MaterialTheme.colorScheme.onBackground
+    Canvas(modifier = modifier) {
+        val stroke = size.minDimension * 0.07f
+        val inset = stroke
+        val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+        val topLeft = Offset(inset, inset)
+        // Fast geschlossener Kreis mit kleiner Öffnung (enso).
+        drawArc(
+            color = fg,
+            startAngle = -40f,
+            sweepAngle = 320f,
+            useCenter = false,
+            topLeft = topLeft,
+            size = arcSize,
+            style = Stroke(width = stroke),
+        )
     }
 }
 
@@ -366,6 +412,33 @@ private fun StatRow(label: String, seconds: Long) {
         TextMMD(text = label, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         TextMMD(text = formatDuration(seconds), fontSize = 20.sp, fontWeight = FontWeight.Bold)
     }
+}
+
+/** Hält den Bildschirm an, solange `active` true ist (für laufende Timer). */
+@Composable
+private fun KeepScreenOn(active: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(active) {
+        val window = (view.context as? ComponentActivity)?.window
+        if (active) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+}
+
+// --- Zuletzt gewählte Länge merken (SharedPreferences) ---
+
+private fun loadLastPreset(context: Context): Preset {
+    val prefs = context.getSharedPreferences("focus_prefs", Context.MODE_PRIVATE)
+    val focus = prefs.getInt("last_focus_min", PRESETS.first().focusMin)
+    // Nur echte (nicht-Test-)Presets merken; sonst Standard.
+    return PRESETS.firstOrNull { it.testLabel == null && it.focusMin == focus } ?: PRESETS.first()
+}
+
+private fun saveLastPreset(context: Context, p: Preset) {
+    if (p.testLabel != null) return // Test-Option nicht als Standard merken  // TODO TEST-ENTFERNEN
+    context.getSharedPreferences("focus_prefs", Context.MODE_PRIVATE)
+        .edit().putInt("last_focus_min", p.focusMin).apply()
 }
 
 /** Sekunden -> "Xh Ym" oder "Ym", kompakt. */

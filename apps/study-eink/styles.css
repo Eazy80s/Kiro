@@ -1386,42 +1386,41 @@ body.dragging-active { user-select: none; -webkit-user-select: none; }
 /* Nur die aktuelle Seite zeigen; die anderen Übersichts-Seiten aus. */
 [data-theme="eink"] #dashboard [data-eink-page][data-eink-hidden] { display: none !important; }
 
-/* Jede Seite füllt den Raum und zentriert ihren Inhalt großzügig. */
+/* Jede Seite zeigt ihren Inhalt kompakt oben, nicht bildschirmfüllend gestreckt. */
 [data-theme="eink"] #dashboard [data-eink-page] {
-  min-height: calc(100vh - 230px);
-  display: flex; flex-direction: column; justify-content: center;
-  padding: 8px 6px; margin: 0;
+  display: flex; flex-direction: column; justify-content: flex-start;
+  padding: 18px 6px 8px; margin: 0;
   border: none; box-shadow: none;
 }
 [data-theme="eink"] #dashboard [data-eink-page] h2 {
-  font-size: 1.1rem; letter-spacing: 0.05em; margin: 0 0 14px;
+  font-size: 1rem; letter-spacing: 0.05em; margin: 0 0 10px;
 }
 
-/* --- Seite: Nächste Prüfung (riesige Zahl, wie APK) --- */
+/* --- Seite: Nächste Prüfung (große, aber kompakte Zahl) --- */
 [data-theme="eink"] .countdown-card[data-eink-page] {
   background: #fff !important; color: #000 !important;
   border: 3px solid #000 !important; border-radius: 10px;
-  text-align: center; gap: 6px;
+  text-align: center; gap: 4px; padding: 20px 14px;
 }
 [data-theme="eink"] .countdown-card .cd-days {
-  font-size: 4.2rem !important; font-weight: 800; line-height: 1; color: #000 !important;
+  font-size: 2.8rem !important; font-weight: 800; line-height: 1.05; color: #000 !important;
 }
-[data-theme="eink"] .countdown-card .muted { color: #000 !important; font-size: 1rem; }
+[data-theme="eink"] .countdown-card .muted { color: #000 !important; font-size: 0.95rem; }
 [data-theme="eink"] .countdown-card .cd-info { text-align: center; margin-top: 10px; }
-[data-theme="eink"] .countdown-card .cd-title { font-size: 1.4rem; font-weight: 700; }
-[data-theme="eink"] .countdown-card .cd-date { font-size: 1.05rem; color: #000 !important; }
+[data-theme="eink"] .countdown-card .cd-title { font-size: 1.2rem; font-weight: 700; }
+[data-theme="eink"] .countdown-card .cd-date { font-size: 0.95rem; color: #000 !important; }
 
-/* --- Seite: Fortschritt (große Prozentzahl + dicker Balken) --- */
+/* --- Seite: Fortschritt (kompakte Prozentzahl + klarer Balken) --- */
 [data-theme="eink"] #dashboard [data-eink-page="Fortschritt"] .progress-label {
-  font-size: 1.2rem; font-weight: 700; margin-bottom: 10px;
+  font-size: 1.05rem; font-weight: 700; margin-bottom: 8px;
 }
 [data-theme="eink"] #dashboard [data-eink-page="Fortschritt"] #overall-percent {
-  font-size: 2.6rem; font-weight: 800;
+  font-size: 1.8rem; font-weight: 800;
 }
 [data-theme="eink"] #dashboard [data-eink-page="Fortschritt"] .progress-bar.big {
-  height: 28px; border: 3px solid #000; background: #fff;
+  height: 20px; border: 2px solid #000; background: #fff;
 }
-[data-theme="eink"] #dashboard [data-eink-page="Fortschritt"] .muted { font-size: 1rem; color: #000 !important; }
+[data-theme="eink"] #dashboard [data-eink-page="Fortschritt"] .muted { font-size: 0.95rem; color: #000 !important; }
 
 /* --- Seite: Fokus heute (große, gut tippbare Aufgaben) --- */
 [data-theme="eink"] #dashboard [data-eink-page="Fokus heute"] .quick-task-form { gap: 8px; margin-bottom: 14px; }

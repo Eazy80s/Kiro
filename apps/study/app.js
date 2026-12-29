@@ -1577,7 +1577,7 @@ function renderPinnedTasks() {
 
       // Parent toggle cascades to subtasks (same rule as the Modules view).
       // Für wiederkehrende Aufgaben betrifft es das heutige Vorkommen (doneDates).
-      li.querySelector(`#${CSS.escape(cbId)}`).addEventListener("change", (ev) => {
+      li.querySelector("input[type=checkbox]").addEventListener("change", (ev) => {
         setTaskOccurrenceDone(task, today, ev.target.checked);
         task.subtasks.forEach((s) => { s.done = ev.target.checked; });
         saveState();
@@ -2893,8 +2893,8 @@ function renderGradeComponents(wrap, m) {
   const rows = comps.map((c) => `
     <div class="gc-row" data-gc="${c.id}">
       <input type="text" class="gc-label" data-gc-label placeholder="z. B. Klausur" value="${escapeHtml(c.label || "")}" aria-label="Bezeichnung der Teilnote" />
-      <input type="number" class="gc-grade" data-gc-grade step="0.1" min="1" max="5" placeholder="Note" value="${c.grade ?? ""}" aria-label="Note der Teilnote" />
-      <input type="number" class="gc-weight" data-gc-weight min="0" step="5" placeholder="Gewicht %" value="${c.weight ?? ""}" aria-label="Gewicht in Prozent" />
+      <input type="number" class="gc-grade" data-gc-grade step="0.1" min="1" max="5" placeholder="Note" value="${c.grade == null ? "" : c.grade}" aria-label="Note der Teilnote" />
+      <input type="number" class="gc-weight" data-gc-weight min="0" step="5" placeholder="Gewicht %" value="${c.weight == null ? "" : c.weight}" aria-label="Gewicht in Prozent" />
       <button class="del-btn" data-gc-del title="Teilnote löschen" aria-label="Teilnote löschen">${icon("close")}</button>
     </div>`).join("");
 
@@ -2969,8 +2969,8 @@ function renderModuleCard(m) {
     <div class="module-body">
       <div class="module-controls">
         <label><input type="checkbox" data-complete ${m.completed ? "checked" : ""}/> Abgeschlossen</label>
-        <label>Note: <input type="number" class="grade-input" data-grade step="0.1" min="1" max="5" placeholder="—" value="${m.grade ?? ""}" ${hasComponents ? "disabled title='Wird aus Teilnoten berechnet'" : ""}/></label>
-        <label>Wunschnote: <input type="number" class="grade-input" data-target step="0.1" min="1" max="5" placeholder="—" value="${m.targetGrade ?? ""}"/></label>
+        <label>Note: <input type="number" class="grade-input" data-grade step="0.1" min="1" max="5" placeholder="—" value="${m.grade == null ? "" : m.grade}" ${hasComponents ? "disabled title='Wird aus Teilnoten berechnet'" : ""}/></label>
+        <label>Wunschnote: <input type="number" class="grade-input" data-target step="0.1" min="1" max="5" placeholder="—" value="${m.targetGrade == null ? "" : m.targetGrade}"/></label>
         <label>ECTS: <input type="number" class="grade-input" data-ects step="0.5" min="0" placeholder="0" value="${m.ects || ""}"/></label>
         <label>Semester: <select class="semester-edit" data-semester>${semesterOptionsHtml(m.semester || "")}</select></label>
       </div>

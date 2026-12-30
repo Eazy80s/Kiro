@@ -37,7 +37,7 @@ Zählregeln: Zeit wird pro vollständig abgelaufener Phase gutgeschrieben (Fokus
 - **Zeitstempel-basierter Timer**: läuft nach Bildschirm-Aus / Hintergrund korrekt weiter (rechnet aus der echten Uhr, kein Tick-Drift), auch wenn mehrere Phasen im Hintergrund vergehen.
 - **Bildschirm bleibt an**, solange ein Timer läuft.
 - **Zuletzt gewählte Länge** (25/45) wird gemerkt.
-- **Abschluss-Screen** mit ruhigem Enso-Symbol (offener Kreis) über „Geschafft" und einem zusätzlichen sanften Ton.
+- **Abschluss-Screen** mit ruhigem Lotos-Symbol (Umriss) über „Geschafft" und einem zusätzlichen sanften Ton.
 - Eigenes **App-Icon** (schlichter Ring, schwarz/weiß).
 
 ## Technik

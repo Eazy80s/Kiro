@@ -33,6 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -355,7 +358,7 @@ private fun CompletionScreen(onDone: () -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        EnsoSymbol(modifier = Modifier.size(140.dp))
+        LotusSymbol(modifier = Modifier.size(150.dp))
         Spacer(Modifier.height(32.dp))
         TextMMD(text = "Geschafft", fontSize = 44.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
         Spacer(Modifier.height(48.dp))
@@ -366,52 +369,51 @@ private fun CompletionScreen(onDone: () -> Unit) {
 }
 
 /**
- * Enso – der Zen-Kreis, traditionell mit einem Pinselzug gemalt und bewusst
- * unperfekt. Hier als organischer Strich gezeichnet: variable Dicke (dünn am
- * Ansatz, voll in der Mitte, auslaufend am Ende), leicht welliger Radius,
- * kleine Trocken-Pinsel-Lücken und offene Enden.
+ * Lotos – schlichter Umriss aus fünf Blütenblättern plus Wasserlinie.
+ * Ruhiges Achtsamkeits-Symbol, als klare Kontur (nicht gefüllt).
  */
 @Composable
-private fun EnsoSymbol(modifier: Modifier = Modifier) {
+private fun LotusSymbol(modifier: Modifier = Modifier) {
     val fg = MaterialTheme.colorScheme.onBackground
     Canvas(modifier = modifier) {
-        val cx = size.width / 2f
-        val cy = size.height / 2f
-        val baseR = size.minDimension * 0.40f
-        val maxStroke = size.minDimension * 0.12f
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val baseY = h * 0.82f
+        val strokeW = size.minDimension * 0.045f
+        val stroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
 
-        // Der Pinselzug beginnt oben rechts, läuft fast ganz herum und lässt
-        // eine Öffnung. Wir setzen viele kurze, überlappende Punkte/Striche.
-        val startDeg = -50f
-        val sweepDeg = 312f
-        val steps = 220
-
-        for (i in 0 until steps) {
-            val tt = i.toFloat() / (steps - 1)           // 0..1 entlang des Zugs
-            val angle = Math.toRadians((startDeg + sweepDeg * tt).toDouble())
-
-            // Dicke: dünn am Anfang, voll in der Mitte, dünn/auslaufend am Ende.
-            val taper = Math.sin(Math.PI * tt).toFloat()            // 0..1..0
-            val startThin = (tt * 6f).coerceAtMost(1f)              // Ansatz zart
-            val endThin = ((1f - tt) * 4f).coerceAtMost(1f)         // Auslauf zart
-            var thickness = maxStroke * (0.35f + 0.65f * taper) * startThin * endThin
-
-            // Leichte Unregelmäßigkeit in Radius und Dicke (pseudo-zufällig,
-            // deterministisch über den Winkel), damit es „handgemalt" wirkt.
-            val wobble = (Math.sin(tt * 37.0) * 0.5 + Math.sin(tt * 13.0) * 0.5).toFloat()
-            val r = baseR + wobble * (size.minDimension * 0.012f)
-            thickness *= (0.8f + 0.2f * (Math.sin(tt * 23.0).toFloat() * 0.5f + 0.5f))
-
-            // Trocken-Pinsel-Lücken: vereinzelt aussetzen, besonders gegen Ende.
-            val gapNoise = Math.sin(tt * 91.0) * Math.sin(tt * 47.0)
-            val dryout = tt > 0.82 && gapNoise > 0.2
-            val randomGap = gapNoise > 0.86
-            if (dryout || randomGap || thickness < 0.4f) continue
-
-            val x = cx + (Math.cos(angle) * r).toFloat()
-            val y = cy + (Math.sin(angle) * r).toFloat()
-            drawCircle(color = fg, radius = thickness / 2f, center = Offset(x, y))
+        // Ein Blütenblatt: von der Basis zur Spitze und zurück (zwei Bögen).
+        fun petal(angleDeg: Float, length: Float, width: Float) {
+            val a = Math.toRadians(angleDeg.toDouble())
+            val bx = cx; val by = baseY
+            val tx = cx + (Math.sin(a) * length).toFloat()
+            val ty = baseY - (Math.cos(a) * length).toFloat()
+            val perp = a + Math.PI / 2
+            val mx = (bx + tx) / 2f; val my = (by + ty) / 2f
+            val ox = (Math.sin(perp) * width).toFloat()
+            val oy = (-Math.cos(perp) * width).toFloat()
+            val path = Path().apply {
+                moveTo(bx, by)
+                quadraticBezierTo(mx + ox, my + oy, tx, ty)
+                quadraticBezierTo(mx - ox, my - oy, bx, by)
+            }
+            drawPath(path, color = fg, style = stroke)
         }
+
+        val unit = size.minDimension
+        petal(0f, unit * 0.52f, unit * 0.15f)
+        petal(-32f, unit * 0.49f, unit * 0.14f)
+        petal(32f, unit * 0.49f, unit * 0.14f)
+        petal(-60f, unit * 0.40f, unit * 0.125f)
+        petal(60f, unit * 0.40f, unit * 0.125f)
+
+        // Wasserlinie unter der Blüte.
+        val water = Path().apply {
+            moveTo(cx - unit * 0.33f, baseY + strokeW)
+            quadraticBezierTo(cx, baseY + unit * 0.08f, cx + unit * 0.33f, baseY + strokeW)
+        }
+        drawPath(water, color = fg, style = stroke)
     }
 }
 

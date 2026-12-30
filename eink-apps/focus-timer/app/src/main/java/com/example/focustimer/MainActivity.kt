@@ -83,17 +83,16 @@ private fun AppRoot() {
     }
 }
 
-/** Eine Intervall-Vorlage: Fokus- und Pausenlänge in Minuten. */
-private data class Preset(val focusMin: Int, val breakMin: Int) {
-    val label get() = "$focusMin min"
+/** Eine Intervall-Vorlage: Fokus- und Pausenlänge in Minuten, mit kurzer Bezeichnung. */
+private data class Preset(val label: String, val focusMin: Int, val breakMin: Int) {
     fun focusMs() = focusMin * 60_000L
     fun breakMs() = breakMin * 60_000L
     fun phaseSeconds(isFocus: Boolean): Int = if (isFocus) focusMin * 60 else breakMin * 60
 }
 
 private val PRESETS = listOf(
-    Preset(focusMin = 25, breakMin = 5),
-    Preset(focusMin = 45, breakMin = 15),
+    Preset(label = "Kurz", focusMin = 25, breakMin = 5),
+    Preset(label = "Lang", focusMin = 45, breakMin = 15),
 )
 
 /** Die vier Phasen eines Intervalls, in Reihenfolge. true = Fokus, false = Pause. */

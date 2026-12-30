@@ -9,6 +9,7 @@ Native Android-Apps im Stil der **Mudita Mindful Design (MMD)** – minimalistis
 | App | Ordner | Zweck |
 |-----|--------|-------|
 | Fokus | [`eink-apps/focus-timer`](eink-apps/focus-timer) | Fokus-Timer: Länge wählen, starten, fertig |
+| Atem | [`eink-apps/breathing-timer`](eink-apps/breathing-timer) | Atem-Timer (Box Breathing): Dauer wählen, atmen |
 
 Jede App ist ein eigenständiges Android-Projekt (eigene APK) mit eigener README zum Bauen und Installieren.
 

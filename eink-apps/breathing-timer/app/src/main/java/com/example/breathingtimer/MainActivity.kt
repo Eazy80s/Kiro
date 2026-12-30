@@ -1,0 +1,353 @@
+package com.example.breathingtimer
+
+import android.content.Context
+import android.os.Bundle
+import android.os.SystemClock
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mudita.mmd.ThemeMMD
+import com.mudita.mmd.components.buttons.ButtonDefaultsMMD
+import com.mudita.mmd.components.buttons.ButtonMMD
+import com.mudita.mmd.components.text.TextMMD
+
+/**
+ * Atem – ein minimalistischer Atem-Timer im Stil der Mudita Mindful Design.
+ *
+ * Festes Muster (Box Breathing): Einatmen 4s · Halten 4s · Ausatmen 4s · Halten 4s,
+ * wiederholt sich bis zur gewählten Gesamtdauer (1 oder 5 Minuten).
+ * Der Ring dehnt sich beim Einatmen, bleibt beim Halten, schrumpft beim Ausatmen –
+ * in ruhigen Sekundenschritten (E-Ink-schonend). Aufbau/Design wie der Fokus-Timer.
+ */
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            ThemeMMD {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    BreathingScreen()
+                }
+            }
+        }
+    }
+}
+
+/** Die vier Box-Breathing-Phasen, je 4 Sekunden. */
+private enum class Breath(val label: String, val seconds: Int) {
+    INHALE("Einatmen", 4),
+    HOLD1("Halten", 4),
+    EXHALE("Ausatmen", 4),
+    HOLD2("Halten", 4),
+}
+private val BREATH_ORDER = listOf(Breath.INHALE, Breath.HOLD1, Breath.EXHALE, Breath.HOLD2)
+private const val CYCLE_SECONDS = 16 // 4+4+4+4
+
+/** Wählbare Gesamtdauern in Minuten. */
+private val DURATIONS_MIN = listOf(1, 5)
+
+@Composable
+private fun BreathingScreen() {
+    val context = LocalContext.current
+    var durationMin by remember { mutableStateOf(loadLastDuration(context)) }
+    var running by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf(false) }
+
+    // Verstrichene Sekunden innerhalb der Sitzung (0 .. durationMin*60).
+    var elapsedSec by remember { mutableIntStateOf(0) }
+    // Zeitstempel, zu dem die Sitzung endet (bei Lauf), und Startoffset.
+    var sessionEndAt by remember { mutableStateOf(0L) }
+
+    val totalSec = durationMin * 60
+
+    // Aktuelle Phase + Sekunde innerhalb der Phase aus elapsedSec ableiten.
+    val inCycle = elapsedSec % CYCLE_SECONDS
+    val phaseIndex = inCycle / 4
+    val phase = BREATH_ORDER[phaseIndex.coerceIn(0, 3)]
+    val secIntoPhase = inCycle % 4          // 0..3
+    val secLeftInPhase = 4 - secIntoPhase   // 4..1
+
+    // Ring-Füllung 0..1: beim Einatmen wachsend, Halten(1) voll, Ausatmen fallend,
+    // Halten(2) leer. In Sekundenschritten.
+    val fill: Float = when (phase) {
+        Breath.INHALE -> (secIntoPhase + 1) / 4f   // 0.25 .. 1.0
+        Breath.HOLD1 -> 1f
+        Breath.EXHALE -> (4 - secIntoPhase - 1) / 4f // 0.75 .. 0.0
+        Breath.HOLD2 -> 0f
+    }
+
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        var lastPhase = phase
+        while (true) {
+            val now = SystemClock.elapsedRealtime()
+            val remainingMs = sessionEndAt - now
+            if (remainingMs <= 0L) {
+                elapsedSec = totalSec
+                running = false
+                finished = true
+                recordSession(context, durationMin)
+                SoftChime.play()
+                return@LaunchedEffect
+            }
+            val newElapsed = totalSec - ((remainingMs + 999L) / 1000L).toInt()
+            if (newElapsed != elapsedSec) {
+                elapsedSec = newElapsed.coerceIn(0, totalSec)
+                // Ton nur beim Beginn von Einatmen bzw. Ausatmen (nicht bei jedem Wechsel).
+                val p = BREATH_ORDER[(elapsedSec % CYCLE_SECONDS) / 4]
+                if (p != lastPhase) {
+                    if (p == Breath.INHALE || p == Breath.EXHALE) SoftChime.play()
+                    lastPhase = p
+                }
+            }
+            kotlinx.coroutines.delay(200L)
+        }
+    }
+
+    KeepScreenOn(active = running)
+
+    fun selectDuration(min: Int) {
+        durationMin = min
+        saveLastDuration(context, min)
+        running = false
+        finished = false
+        elapsedSec = 0
+    }
+
+    fun toggle() {
+        if (!running) {
+            val startOffsetMs = elapsedSec * 1000L
+            sessionEndAt = SystemClock.elapsedRealtime() + (totalSec * 1000L - startOffsetMs)
+        }
+        running = !running
+    }
+
+    fun reset() {
+        running = false
+        finished = false
+        elapsedSec = 0
+    }
+
+    if (finished) {
+        CompletionScreen(onDone = { reset() })
+        return
+    }
+
+    val sessionLeft = (totalSec - elapsedSec).coerceAtLeast(0)
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            // Atem-Ring mit Phasenwort und Sekunden-Countdown.
+            BreathRing(fill = fill, word = phase.label, secLeft = secLeftInPhase)
+
+            Spacer(Modifier.height(16.dp))
+
+            // Restliche Sitzungsdauer, dezent.
+            TextMMD(text = "noch ${formatTime(sessionLeft)}", fontSize = 18.sp, fontWeight = FontWeight.Medium)
+
+            Spacer(Modifier.height(28.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+            ) {
+                DURATIONS_MIN.forEach { m ->
+                    DurationButton(label = "$m min", selected = m == durationMin, onClick = { selectDuration(m) })
+                }
+            }
+
+            Spacer(Modifier.height(28.dp))
+
+            ButtonMMD(onClick = { toggle() }, modifier = Modifier.fillMaxWidth().height(72.dp)) {
+                TextMMD(text = if (running) "Anhalten" else "Start", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            ButtonMMD(
+                onClick = { reset() },
+                modifier = Modifier.fillMaxWidth().height(64.dp),
+                colors = ButtonDefaultsMMD.outlinedButtonColors(),
+            ) {
+                TextMMD(text = "Zurücksetzen", fontSize = 22.sp)
+            }
+        }
+    }
+}
+
+/** Ring, dessen gefüllter Anteil den Atemstand zeigt; Wort + Sekunden in der Mitte. */
+@Composable
+private fun BreathRing(fill: Float, word: String, secLeft: Int) {
+    val fg = MaterialTheme.colorScheme.onBackground
+    Box(modifier = Modifier.size(260.dp), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 8f
+            val inset = stroke / 2f
+            // Grundkreis (dünne Spur).
+            drawCircle(color = fg, radius = size.minDimension / 2f - inset, style = Stroke(width = 2f))
+            // Gefüllter Bogen entsprechend dem Atemstand, oben beginnend.
+            drawArc(
+                color = fg,
+                startAngle = -90f,
+                sweepAngle = 360f * fill,
+                useCenter = false,
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - stroke, size.height - stroke),
+                style = Stroke(width = stroke),
+            )
+        }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            TextMMD(text = word, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(6.dp))
+            TextMMD(text = secLeft.toString(), fontSize = 40.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun DurationButton(label: String, selected: Boolean, onClick: () -> Unit) {
+    ButtonMMD(
+        onClick = onClick,
+        modifier = Modifier.height(56.dp),
+        colors = if (selected) ButtonDefaultsMMD.buttonColors() else ButtonDefaultsMMD.outlinedButtonColors(),
+    ) {
+        TextMMD(text = label, fontSize = 18.sp)
+    }
+}
+
+/** Abschluss-Screen mit Lotos-Umriss, ruhig. */
+@Composable
+private fun CompletionScreen(onDone: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        LotusSymbol(modifier = Modifier.size(150.dp))
+        Spacer(Modifier.height(32.dp))
+        TextMMD(text = "Geschafft", fontSize = 44.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+        Spacer(Modifier.height(48.dp))
+        ButtonMMD(onClick = onDone, modifier = Modifier.fillMaxWidth().height(72.dp)) {
+            TextMMD(text = "Beenden", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+/** Lotos – schlichter Umriss aus fünf Blütenblättern plus Wasserlinie. */
+@Composable
+private fun LotusSymbol(modifier: Modifier = Modifier) {
+    val fg = MaterialTheme.colorScheme.onBackground
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val cx = w / 2f
+        val baseY = h * 0.82f
+        val strokeW = size.minDimension * 0.045f
+        val stroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+
+        fun petal(angleDeg: Float, length: Float, width: Float) {
+            val a = Math.toRadians(angleDeg.toDouble())
+            val bx = cx; val by = baseY
+            val tx = cx + (Math.sin(a) * length).toFloat()
+            val ty = baseY - (Math.cos(a) * length).toFloat()
+            val perp = a + Math.PI / 2
+            val mx = (bx + tx) / 2f; val my = (by + ty) / 2f
+            val ox = (Math.sin(perp) * width).toFloat()
+            val oy = (-Math.cos(perp) * width).toFloat()
+            val path = Path().apply {
+                moveTo(bx, by)
+                quadraticBezierTo(mx + ox, my + oy, tx, ty)
+                quadraticBezierTo(mx - ox, my - oy, bx, by)
+            }
+            drawPath(path, color = fg, style = stroke)
+        }
+
+        val unit = size.minDimension
+        petal(0f, unit * 0.52f, unit * 0.15f)
+        petal(-32f, unit * 0.49f, unit * 0.14f)
+        petal(32f, unit * 0.49f, unit * 0.14f)
+        petal(-60f, unit * 0.40f, unit * 0.125f)
+        petal(60f, unit * 0.40f, unit * 0.125f)
+
+        val water = Path().apply {
+            moveTo(cx - unit * 0.33f, baseY + strokeW)
+            quadraticBezierTo(cx, baseY + unit * 0.08f, cx + unit * 0.33f, baseY + strokeW)
+        }
+        drawPath(water, color = fg, style = stroke)
+    }
+}
+
+/** Hält den Bildschirm an, solange `active` true ist. */
+@Composable
+private fun KeepScreenOn(active: Boolean) {
+    val view = LocalView.current
+    DisposableEffect(active) {
+        val window = (view.context as? ComponentActivity)?.window
+        if (active) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+    }
+}
+
+// --- Zuletzt gewählte Dauer + schlichte Statistik (abgeschlossene Sitzungen heute) ---
+
+private fun loadLastDuration(context: Context): Int {
+    val prefs = context.getSharedPreferences("breath_prefs", Context.MODE_PRIVATE)
+    val v = prefs.getInt("last_duration_min", DURATIONS_MIN.first())
+    return if (v in DURATIONS_MIN) v else DURATIONS_MIN.first()
+}
+
+private fun saveLastDuration(context: Context, min: Int) {
+    context.getSharedPreferences("breath_prefs", Context.MODE_PRIVATE)
+        .edit().putInt("last_duration_min", min).apply()
+}
+
+private fun recordSession(context: Context, min: Int) {
+    val prefs = context.getSharedPreferences("breath_prefs", Context.MODE_PRIVATE)
+    prefs.edit().putInt("sessions_total", prefs.getInt("sessions_total", 0) + 1).apply()
+}
+
+/** Sekunden -> "M:SS". */
+private fun formatTime(sec: Int): String {
+    val m = sec / 60
+    val s = sec % 60
+    return "%d:%02d".format(m, s)
+}

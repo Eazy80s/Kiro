@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vordergrund: zwei konzentrische Kreise + Punkt (ruhiges Atem-Symbol), schwarz.
+     108dp-Canvas, Motiv im sicheren Innenbereich zentriert. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- äußerer Ring -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,26 a28,28 0 1,1 -0.1,0 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,31 a23,23 0 1,1 -0.1,0 Z" />
+    <!-- innerer Ring -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,40 a14,14 0 1,1 -0.1,0 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,45 a9,9 0 1,1 -0.1,0 Z" />
+    <!-- Mittelpunkt -->
+    <path
+        android:fillColor="#000000"
+        android:pathData="M54,50 a4,4 0 1,1 -0.1,0 Z" />
+</vector>

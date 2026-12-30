@@ -134,7 +134,7 @@ private fun BreathingScreen() {
                 running = false
                 finished = true
                 recordSession(context)
-                SoftChime.play()
+                SoftChime.playFinish()
                 return@LaunchedEffect
             }
             val newElapsed = totalSec - ((remainingMs + 999L) / 1000L).toInt()

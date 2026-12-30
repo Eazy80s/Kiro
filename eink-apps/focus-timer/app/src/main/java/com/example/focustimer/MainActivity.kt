@@ -108,6 +108,7 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
     var remainingMs by remember { mutableStateOf(preset.focusMs()) }
     var running by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }      // Abschluss-Screen nach Phase 4
+    var pausedOnce by remember { mutableStateOf(false) }    // steuert "Zurücksetzen"
     // Ziel-Zeitpunkt (elapsedRealtime), an dem die laufende Phase endet.
     var phaseEndAt by remember { mutableStateOf(0L) }
 
@@ -148,7 +149,7 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
                 stats.addCompletedInterval()
                 running = false
                 finished = true
-                SoftChime.play() // zusätzlicher ruhiger Ton zum Abschluss
+                SoftChime.playFinish() // eigener Abschlusston (anders als Übergang)
                 return@LaunchedEffect
             }
         }
@@ -162,6 +163,7 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
         saveLastPreset(context, p)
         running = false
         finished = false
+        pausedOnce = false
         phase = 0
         remainingMs = phaseDurationMs(p, 0)
     }
@@ -171,6 +173,9 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
         if (!running) {
             // Start/Fortsetzen: Endzeitpunkt aus der aktuellen Restzeit ableiten.
             phaseEndAt = SystemClock.elapsedRealtime() + remainingMs
+        } else {
+            // Angehalten -> ab jetzt "Zurücksetzen" zeigen.
+            pausedOnce = true
         }
         running = !running
     }
@@ -178,12 +183,23 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
     fun reset() {
         running = false
         finished = false
+        pausedOnce = false
         phase = 0
         remainingMs = phaseDurationMs(preset, 0)
     }
 
+    // Vom Abschluss-Screen: dasselbe Intervall sofort erneut starten.
+    fun restart() {
+        finished = false
+        pausedOnce = false
+        phase = 0
+        remainingMs = phaseDurationMs(preset, 0)
+        phaseEndAt = SystemClock.elapsedRealtime() + remainingMs
+        running = true
+    }
+
     if (finished) {
-        CompletionScreen(onDone = { reset() })
+        CompletionScreen(onDone = { reset() }, onRepeat = { restart() })
         return
     }
 
@@ -220,16 +236,18 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
 
             Spacer(Modifier.height(32.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            ) {
-                PRESETS.forEach { p ->
-                    PresetButton(label = p.label, selected = p == preset, onClick = { selectPreset(p) })
+            // Längen-Auswahl nur vor dem Start zeigen – während des Laufs fokussierter.
+            if (!running) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                ) {
+                    PRESETS.forEach { p ->
+                        PresetButton(label = p.label, selected = p == preset, onClick = { selectPreset(p) })
+                    }
                 }
+                Spacer(Modifier.height(32.dp))
             }
-
-            Spacer(Modifier.height(32.dp))
 
             ButtonMMD(
                 onClick = { toggleRunning() },
@@ -238,14 +256,16 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
                 TextMMD(text = if (running) "Anhalten" else "Start", fontSize = 26.sp, fontWeight = FontWeight.Bold)
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            ButtonMMD(
-                onClick = { reset() },
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-                colors = ButtonDefaultsMMD.outlinedButtonColors(),
-            ) {
-                TextMMD(text = "Zurücksetzen", fontSize = 22.sp)
+            // "Zurücksetzen" erst zeigen, nachdem einmal angehalten wurde.
+            if (pausedOnce && !running) {
+                Spacer(Modifier.height(16.dp))
+                ButtonMMD(
+                    onClick = { reset() },
+                    modifier = Modifier.fillMaxWidth().height(64.dp),
+                    colors = ButtonDefaultsMMD.outlinedButtonColors(),
+                ) {
+                    TextMMD(text = "Zurücksetzen", fontSize = 22.sp)
+                }
             }
         }
     }
@@ -336,7 +356,7 @@ private fun StatsIconButton(onClick: () -> Unit, modifier: Modifier = Modifier) 
 
 /** Abschluss-Screen nach einem vollständigen Intervall. Ruhig, kein Jubel. */
 @Composable
-private fun CompletionScreen(onDone: () -> Unit) {
+private fun CompletionScreen(onDone: () -> Unit, onRepeat: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -345,9 +365,17 @@ private fun CompletionScreen(onDone: () -> Unit) {
         LotusSymbol(modifier = Modifier.size(150.dp))
         Spacer(Modifier.height(32.dp))
         TextMMD(text = "Geschafft", fontSize = 44.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(48.dp))
+        Spacer(Modifier.height(40.dp))
         ButtonMMD(onClick = onDone, modifier = Modifier.fillMaxWidth().height(72.dp)) {
-            TextMMD(text = "Beenden", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            TextMMD(text = "Abschließen", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(16.dp))
+        ButtonMMD(
+            onClick = onRepeat,
+            modifier = Modifier.fillMaxWidth().height(64.dp),
+            colors = ButtonDefaultsMMD.outlinedButtonColors(),
+        ) {
+            TextMMD(text = "Wiederholen", fontSize = 22.sp)
         }
     }
 }

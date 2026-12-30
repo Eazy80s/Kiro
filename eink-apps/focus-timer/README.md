@@ -21,7 +21,9 @@ Intervall-Timer mit vier Phasen (Fokus / Durchatmen im Wechsel):
 - Phasen wechseln automatisch; beim Übergang ein sanfter, tiefer Ton (im Code erzeugt, kein Piepen)
 - Ring um die Zeit, der mit der Phase abläuft (leert sich)
 - Große MM:SS-Zeitanzeige, Start / Anhalten, Zurücksetzen
-- Nach vollem Intervall ein ruhiger Abschluss-Screen ("Geschafft")
+- Nach vollem Intervall ein ruhiger Abschluss-Screen ("Geschafft") mit "Abschließen" oder "Wiederholen"
+- Waehrend des Laufs ist die Laengen-Auswahl ausgeblendet; "Zuruecksetzen" erst nach dem Anhalten
+- Eigener Abschlusston (anders als der Uebergangston)
 
 ## Statistik
 

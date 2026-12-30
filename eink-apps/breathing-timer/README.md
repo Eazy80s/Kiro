@@ -5,7 +5,9 @@ Geführtes Atmen nach dem **Box-Breathing**-Muster, im Stil der Mudita Mindful D
 ## Funktion
 
 - Festes Muster: **Einatmen 5s · Halten 5s · Ausatmen 5s · Halten 5s**, wiederholt sich
-- Drei Dauern: **1 / 2 / 5 min**; für länger einfach wiederholen
+- Zwei Dauern: **Kurz** (1 min) und **Lang** (5 min); für länger im Abschluss „Wiederholen"
+- Nach dem Start wird die Dauer-Auswahl ausgeblendet (fokussierter); „Zurücksetzen" erscheint erst nach dem Anhalten
+- Abschluss-Screen: „Abschließen" oder „Wiederholen" (startet dieselbe Dauer erneut)
 - Fünf konzentrische Ringe als Atem-Anzeige: füllen sich beim Einatmen von innen nach außen, leeren sich beim Ausatmen — in ruhigen Sekundenschritten (E-Ink-schonend)
 - Phasenwort groß in der Mitte (Einatmen / Halten / Ausatmen) mit Sekunden-Countdown
 - Sanfter Ton zu Beginn von Ein- und Ausatmen (nicht bei jedem Wechsel)

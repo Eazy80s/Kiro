@@ -80,22 +80,28 @@ private enum class Breath(val label: String) {
 }
 private val BREATH_ORDER = listOf(Breath.INHALE, Breath.HOLD1, Breath.EXHALE, Breath.HOLD2)
 
-/** Wählbare Gesamtdauern in Minuten. */
-private val DURATIONS_MIN = listOf(1, 2, 5)
+/** Wählbare Gesamtdauern: bewusst nur zwei – kurz und lang. */
+private data class Duration(val label: String, val minutes: Int)
+private val DURATIONS = listOf(
+    Duration("Kurz", 1),
+    Duration("Lang", 5),
+)
 
 @Composable
 private fun BreathingScreen() {
     val context = LocalContext.current
-    var durationMin by remember { mutableStateOf(loadLastDuration(context)) }
+    var duration by remember { mutableStateOf(loadLastDuration(context)) }
     var running by remember { mutableStateOf(false) }
     var finished by remember { mutableStateOf(false) }
+    // Ob seit dem letzten Start schon einmal angehalten wurde (steuert "Zurücksetzen").
+    var pausedOnce by remember { mutableStateOf(false) }
 
-    // Verstrichene Sekunden innerhalb der Sitzung (0 .. durationMin*60).
+    // Verstrichene Sekunden innerhalb der Sitzung (0 .. duration.minutes*60).
     var elapsedSec by remember { mutableIntStateOf(0) }
     // Zeitstempel, zu dem die Sitzung endet (bei Lauf), und Startoffset.
     var sessionEndAt by remember { mutableStateOf(0L) }
 
-    val totalSec = durationMin * 60
+    val totalSec = duration.minutes * 60
 
     // Aktuelle Phase + Sekunde innerhalb der Phase aus elapsedSec ableiten.
     val inCycle = elapsedSec % CYCLE_SECONDS
@@ -127,7 +133,7 @@ private fun BreathingScreen() {
                 elapsedSec = totalSec
                 running = false
                 finished = true
-                recordSession(context, durationMin)
+                recordSession(context)
                 SoftChime.play()
                 return@LaunchedEffect
             }
@@ -149,11 +155,12 @@ private fun BreathingScreen() {
 
     KeepScreenOn(active = running)
 
-    fun selectDuration(min: Int) {
-        durationMin = min
-        saveLastDuration(context, min)
+    fun selectDuration(d: Duration) {
+        duration = d
+        saveLastDuration(context, d)
         running = false
         finished = false
+        pausedOnce = false
         elapsedSec = 0
     }
 
@@ -161,6 +168,9 @@ private fun BreathingScreen() {
         if (!running) {
             val startOffsetMs = elapsedSec * 1000L
             sessionEndAt = SystemClock.elapsedRealtime() + (totalSec * 1000L - startOffsetMs)
+        } else {
+            // Angehalten -> ab jetzt "Zurücksetzen" zeigen.
+            pausedOnce = true
         }
         running = !running
     }
@@ -168,11 +178,21 @@ private fun BreathingScreen() {
     fun reset() {
         running = false
         finished = false
+        pausedOnce = false
         elapsedSec = 0
     }
 
+    // Vom Abschluss-Screen: dieselbe Dauer sofort erneut starten.
+    fun restart() {
+        finished = false
+        pausedOnce = false
+        elapsedSec = 0
+        sessionEndAt = SystemClock.elapsedRealtime() + totalSec * 1000L
+        running = true
+    }
+
     if (finished) {
-        CompletionScreen(onDone = { reset() })
+        CompletionScreen(onDone = { reset() }, onRepeat = { restart() })
         return
     }
 
@@ -194,29 +214,33 @@ private fun BreathingScreen() {
 
             Spacer(Modifier.height(28.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-            ) {
-                DURATIONS_MIN.forEach { m ->
-                    DurationButton(label = "$m min", selected = m == durationMin, onClick = { selectDuration(m) })
+            // Dauer-Auswahl nur vor dem Start zeigen – während des Laufs fokussierter.
+            if (!running) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                ) {
+                    DURATIONS.forEach { d ->
+                        DurationButton(label = d.label, selected = d == duration, onClick = { selectDuration(d) })
+                    }
                 }
+                Spacer(Modifier.height(28.dp))
             }
-
-            Spacer(Modifier.height(28.dp))
 
             ButtonMMD(onClick = { toggle() }, modifier = Modifier.fillMaxWidth().height(72.dp)) {
                 TextMMD(text = if (running) "Anhalten" else "Start", fontSize = 26.sp, fontWeight = FontWeight.Bold)
             }
 
-            Spacer(Modifier.height(16.dp))
-
-            ButtonMMD(
-                onClick = { reset() },
-                modifier = Modifier.fillMaxWidth().height(64.dp),
-                colors = ButtonDefaultsMMD.outlinedButtonColors(),
-            ) {
-                TextMMD(text = "Zurücksetzen", fontSize = 22.sp)
+            // "Zurücksetzen" erst zeigen, nachdem einmal angehalten wurde.
+            if (pausedOnce && !running) {
+                Spacer(Modifier.height(16.dp))
+                ButtonMMD(
+                    onClick = { reset() },
+                    modifier = Modifier.fillMaxWidth().height(64.dp),
+                    colors = ButtonDefaultsMMD.outlinedButtonColors(),
+                ) {
+                    TextMMD(text = "Zurücksetzen", fontSize = 22.sp)
+                }
             }
         }
     }
@@ -271,9 +295,9 @@ private fun DurationButton(label: String, selected: Boolean, onClick: () -> Unit
     }
 }
 
-/** Abschluss-Screen mit Lotos-Umriss, ruhig. */
+/** Abschluss-Screen mit Lotos-Umriss, ruhig. Abschließen oder wiederholen. */
 @Composable
-private fun CompletionScreen(onDone: () -> Unit) {
+private fun CompletionScreen(onDone: () -> Unit, onRepeat: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -282,9 +306,17 @@ private fun CompletionScreen(onDone: () -> Unit) {
         LotusSymbol(modifier = Modifier.size(150.dp))
         Spacer(Modifier.height(32.dp))
         TextMMD(text = "Geschafft", fontSize = 44.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(48.dp))
+        Spacer(Modifier.height(40.dp))
         ButtonMMD(onClick = onDone, modifier = Modifier.fillMaxWidth().height(72.dp)) {
-            TextMMD(text = "Beenden", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            TextMMD(text = "Abschließen", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+        }
+        Spacer(Modifier.height(16.dp))
+        ButtonMMD(
+            onClick = onRepeat,
+            modifier = Modifier.fillMaxWidth().height(64.dp),
+            colors = ButtonDefaultsMMD.outlinedButtonColors(),
+        ) {
+            TextMMD(text = "Wiederholen", fontSize = 22.sp)
         }
     }
 }
@@ -347,18 +379,18 @@ private fun KeepScreenOn(active: Boolean) {
 
 // --- Zuletzt gewählte Dauer + schlichte Statistik (abgeschlossene Sitzungen heute) ---
 
-private fun loadLastDuration(context: Context): Int {
+private fun loadLastDuration(context: Context): Duration {
     val prefs = context.getSharedPreferences("breath_prefs", Context.MODE_PRIVATE)
-    val v = prefs.getInt("last_duration_min", DURATIONS_MIN.first())
-    return if (v in DURATIONS_MIN) v else DURATIONS_MIN.first()
+    val m = prefs.getInt("last_duration_min", DURATIONS.first().minutes)
+    return DURATIONS.firstOrNull { it.minutes == m } ?: DURATIONS.first()
 }
 
-private fun saveLastDuration(context: Context, min: Int) {
+private fun saveLastDuration(context: Context, d: Duration) {
     context.getSharedPreferences("breath_prefs", Context.MODE_PRIVATE)
-        .edit().putInt("last_duration_min", min).apply()
+        .edit().putInt("last_duration_min", d.minutes).apply()
 }
 
-private fun recordSession(context: Context, min: Int) {
+private fun recordSession(context: Context) {
     val prefs = context.getSharedPreferences("breath_prefs", Context.MODE_PRIVATE)
     prefs.edit().putInt("sessions_total", prefs.getInt("sessions_total", 0) + 1).apply()
 }

@@ -41,7 +41,7 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
-    // Mudita Mindful Design – offizielle E-Ink-Komponenten (Schwarz/Weiß, Lato, kein Ripple)
-    implementation("com.mudita:MMD:1.0.2")
+    // Gemeinsame E-Ink-Bausteine (zieht MMD transitiv mit).
+    implementation(project(":core"))
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

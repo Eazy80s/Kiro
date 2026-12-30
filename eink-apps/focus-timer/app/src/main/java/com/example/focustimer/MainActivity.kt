@@ -47,6 +47,9 @@ import com.mudita.mmd.ThemeMMD
 import com.mudita.mmd.components.buttons.ButtonDefaultsMMD
 import com.mudita.mmd.components.buttons.ButtonMMD
 import com.mudita.mmd.components.text.TextMMD
+import com.example.einkcore.SoftChime
+import com.example.einkcore.KeepScreenOn
+import com.example.einkcore.CompletionScreen
 
 /**
  * Fokus – ein minimalistischer Intervall-Timer im Stil der Mudita Mindful Design.
@@ -353,82 +356,7 @@ private fun StatsIconButton(onClick: () -> Unit, modifier: Modifier = Modifier) 
     }
 }
 
-/** Abschluss-Screen nach einem vollständigen Intervall. Ruhig, kein Jubel. */
-@Composable
-private fun CompletionScreen(onDone: () -> Unit, onRepeat: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        LotusSymbol(modifier = Modifier.size(150.dp))
-        Spacer(Modifier.height(32.dp))
-        TextMMD(text = "Geschafft", fontSize = 44.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-        Spacer(Modifier.height(40.dp))
-        ButtonMMD(onClick = onDone, modifier = Modifier.fillMaxWidth().height(72.dp)) {
-            TextMMD(text = "Abschließen", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.height(16.dp))
-        ButtonMMD(
-            onClick = onRepeat,
-            modifier = Modifier.fillMaxWidth().height(64.dp),
-            colors = ButtonDefaultsMMD.outlinedButtonColors(),
-        ) {
-            TextMMD(text = "Wiederholen", fontSize = 22.sp)
-        }
-    }
-}
-
-/**
- * Lotos – schlichter Umriss aus fünf Blütenblättern plus Wasserlinie.
- * Ruhiges Achtsamkeits-Symbol, als klare Kontur (nicht gefüllt).
- */
-@Composable
-private fun LotusSymbol(modifier: Modifier = Modifier) {
-    val fg = MaterialTheme.colorScheme.onBackground
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val cx = w / 2f
-        val baseY = h * 0.82f
-        val strokeW = size.minDimension * 0.045f
-        val stroke = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
-
-        // Ein Blütenblatt: von der Basis zur Spitze und zurück (zwei Bögen).
-        fun petal(angleDeg: Float, length: Float, width: Float) {
-            val a = Math.toRadians(angleDeg.toDouble())
-            val bx = cx; val by = baseY
-            val tx = cx + (Math.sin(a) * length).toFloat()
-            val ty = baseY - (Math.cos(a) * length).toFloat()
-            val perp = a + Math.PI / 2
-            val mx = (bx + tx) / 2f; val my = (by + ty) / 2f
-            val ox = (Math.sin(perp) * width).toFloat()
-            val oy = (-Math.cos(perp) * width).toFloat()
-            val path = Path().apply {
-                moveTo(bx, by)
-                quadraticBezierTo(mx + ox, my + oy, tx, ty)
-                quadraticBezierTo(mx - ox, my - oy, bx, by)
-            }
-            drawPath(path, color = fg, style = stroke)
-        }
-
-        val unit = size.minDimension
-        petal(0f, unit * 0.52f, unit * 0.15f)
-        petal(-32f, unit * 0.49f, unit * 0.14f)
-        petal(32f, unit * 0.49f, unit * 0.14f)
-        petal(-60f, unit * 0.40f, unit * 0.125f)
-        petal(60f, unit * 0.40f, unit * 0.125f)
-
-        // Wasserlinie unter der Blüte.
-        val water = Path().apply {
-            moveTo(cx - unit * 0.33f, baseY + strokeW)
-            quadraticBezierTo(cx, baseY + unit * 0.08f, cx + unit * 0.33f, baseY + strokeW)
-        }
-        drawPath(water, color = fg, style = stroke)
-    }
-}
-
-/** Schlichte, rein textbasierte Statistik: Heute / Woche / Monat / Jahr + Serie. */
+/** Schlichte, rein textbasierte Statistik: Heute / Woche / Monat + Serie. */
 @Composable
 private fun StatsScreen(stats: FocusStats, onBack: () -> Unit) {
     val s = remember { stats.summary() }
@@ -459,18 +387,6 @@ private fun StatRow(label: String, seconds: Long) {
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         TextMMD(text = label, fontSize = 16.sp, fontWeight = FontWeight.Medium)
         TextMMD(text = formatDuration(seconds), fontSize = 20.sp, fontWeight = FontWeight.Bold)
-    }
-}
-
-/** Hält den Bildschirm an, solange `active` true ist (für laufende Timer). */
-@Composable
-private fun KeepScreenOn(active: Boolean) {
-    val view = LocalView.current
-    DisposableEffect(active) {
-        val window = (view.context as? ComponentActivity)?.window
-        if (active) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        else window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
     }
 }
 

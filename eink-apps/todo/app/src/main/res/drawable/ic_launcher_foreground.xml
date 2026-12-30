@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vordergrund: Liste mit Häkchen (schwarz) auf 108dp-Canvas. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- drei Zeilen -->
+    <path android:fillColor="#000000" android:pathData="M48,38 h30 v6 h-30 z" />
+    <path android:fillColor="#000000" android:pathData="M48,54 h30 v6 h-30 z" />
+    <path android:fillColor="#000000" android:pathData="M48,70 h30 v6 h-30 z" />
+    <!-- Häkchen vor der ersten Zeile -->
+    <path android:fillColor="#000000"
+        android:pathData="M31,40 l4,4 7,-8 3,3 -10,11 -7,-7 z" />
+    <!-- Kästchen vor Zeile 2 und 3 -->
+    <path android:strokeColor="#000000" android:strokeWidth="2.5" android:fillColor="#00000000"
+        android:pathData="M30,53 h8 v8 h-8 z" />
+    <path android:strokeColor="#000000" android:strokeWidth="2.5" android:fillColor="#00000000"
+        android:pathData="M30,69 h8 v8 h-8 z" />
+</vector>

@@ -1,4 +1,4 @@
-package com.example.breathingtimer
+package com.example.einkcore
 
 import android.media.AudioAttributes
 import android.media.AudioFormat

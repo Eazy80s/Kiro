@@ -10,6 +10,9 @@ Native Android-Apps im Stil der **Mudita Mindful Design (MMD)** – minimalistis
 |-----|--------|-------|
 | Fokus | [`eink-apps/focus-timer`](eink-apps/focus-timer) | Fokus-Timer: Länge wählen, starten, fertig |
 | Atem | [`eink-apps/breathing-timer`](eink-apps/breathing-timer) | Atem-Timer (Box Breathing): Dauer wählen, atmen |
+| Liste | [`eink-apps/todo`](eink-apps/todo) | Aufgaben-/Einkaufsliste mit „Geschafft"-Abschluss |
+
+Gemeinsame Bausteine (Ton, Lotos-Symbol, Abschluss-Screen, Bildschirm-an) liegen im Modul [`eink-apps/core`](eink-apps/core); alle Apps teilen es über ein Dach-Gradle-Projekt (`eink-apps/`).
 
 Jede App ist ein eigenständiges Android-Projekt (eigene APK) mit eigener README zum Bauen und Installieren.
 

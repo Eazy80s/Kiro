@@ -83,33 +83,17 @@ private fun AppRoot() {
     }
 }
 
-/**
- * Eine Intervall-Vorlage: Fokus- und Pausenlänge in Minuten.
- * Für die (temporäre) Test-Option können stattdessen Sekunden gesetzt werden.
- */
-private data class Preset(
-    val focusMin: Int,
-    val breakMin: Int,
-    val testFocusSec: Int = 0,   // TODO TEST-ENTFERNEN
-    val testBreakSec: Int = 0,   // TODO TEST-ENTFERNEN
-    val testLabel: String? = null, // TODO TEST-ENTFERNEN
-) {
-    val label get() = testLabel ?: "$focusMin min"
-    fun focusMs() = if (testFocusSec > 0) testFocusSec * 1_000L else focusMin * 60_000L
-    fun breakMs() = if (testBreakSec > 0) testBreakSec * 1_000L else breakMin * 60_000L
-    fun phaseSeconds(isFocus: Boolean): Int =
-        if (isFocus) {
-            if (testFocusSec > 0) testFocusSec else focusMin * 60
-        } else {
-            if (testBreakSec > 0) testBreakSec else breakMin * 60
-        }
+/** Eine Intervall-Vorlage: Fokus- und Pausenlänge in Minuten. */
+private data class Preset(val focusMin: Int, val breakMin: Int) {
+    val label get() = "$focusMin min"
+    fun focusMs() = focusMin * 60_000L
+    fun breakMs() = breakMin * 60_000L
+    fun phaseSeconds(isFocus: Boolean): Int = if (isFocus) focusMin * 60 else breakMin * 60
 }
 
 private val PRESETS = listOf(
     Preset(focusMin = 25, breakMin = 5),
     Preset(focusMin = 45, breakMin = 15),
-    // TODO TEST-ENTFERNEN: schnelle Option zum Durchspielen (10 Sek Fokus / 5 Sek Pause).
-    Preset(focusMin = 0, breakMin = 0, testFocusSec = 10, testBreakSec = 5, testLabel = "Test"),
 )
 
 /** Die vier Phasen eines Intervalls, in Reihenfolge. true = Fokus, false = Pause. */
@@ -468,12 +452,10 @@ private fun KeepScreenOn(active: Boolean) {
 private fun loadLastPreset(context: Context): Preset {
     val prefs = context.getSharedPreferences("focus_prefs", Context.MODE_PRIVATE)
     val focus = prefs.getInt("last_focus_min", PRESETS.first().focusMin)
-    // Nur echte (nicht-Test-)Presets merken; sonst Standard.
-    return PRESETS.firstOrNull { it.testLabel == null && it.focusMin == focus } ?: PRESETS.first()
+    return PRESETS.firstOrNull { it.focusMin == focus } ?: PRESETS.first()
 }
 
 private fun saveLastPreset(context: Context, p: Preset) {
-    if (p.testLabel != null) return // Test-Option nicht als Standard merken  // TODO TEST-ENTFERNEN
     context.getSharedPreferences("focus_prefs", Context.MODE_PRIVATE)
         .edit().putInt("last_focus_min", p.focusMin).apply()
 }

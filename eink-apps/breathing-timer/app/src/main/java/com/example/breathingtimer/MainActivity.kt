@@ -106,7 +106,10 @@ private fun BreathingScreen() {
 
     // Gefüllte Ringe (0..PHASE_SECONDS): Einatmen füllt von innen nach außen,
     // Halten bleibt voll, Ausatmen leert von außen nach innen, Halten leer.
-    val filledRings: Int = when (phase) {
+    // Vor dem Start (nicht laufend, noch nichts verstrichen) ruhig: 0 Ringe.
+    val filledRings: Int = if (!running && elapsedSec == 0) {
+        0
+    } else when (phase) {
         Breath.INHALE -> secIntoPhase + 1                 // 1..5
         Breath.HOLD1 -> PHASE_SECONDS                     // 5
         Breath.EXHALE -> PHASE_SECONDS - secIntoPhase - 1 // 4..0
@@ -115,7 +118,8 @@ private fun BreathingScreen() {
 
     LaunchedEffect(running) {
         if (!running) return@LaunchedEffect
-        var lastPhase = phase
+        // Ton beim Start der aktuellen Phase gleich mitnehmen (z. B. erstes Einatmen).
+        var lastPhaseIdx = -1
         while (true) {
             val now = SystemClock.elapsedRealtime()
             val remainingMs = sessionEndAt - now
@@ -128,16 +132,18 @@ private fun BreathingScreen() {
                 return@LaunchedEffect
             }
             val newElapsed = totalSec - ((remainingMs + 999L) / 1000L).toInt()
-            if (newElapsed != elapsedSec) {
-                elapsedSec = newElapsed.coerceIn(0, totalSec)
-                // Ton nur beim Beginn von Einatmen bzw. Ausatmen (nicht bei jedem Wechsel).
-                val p = BREATH_ORDER[(elapsedSec % CYCLE_SECONDS) / 4]
-                if (p != lastPhase) {
-                    if (p == Breath.INHALE || p == Breath.EXHALE) SoftChime.play()
-                    lastPhase = p
-                }
+            val e = newElapsed.coerceIn(0, totalSec)
+            if (e != elapsedSec) elapsedSec = e
+
+            // Phasenindex direkt aus der (ggf. frischen) Sekunde ableiten und den
+            // Ton genau am Phasenbeginn von Einatmen/Ausatmen auslösen.
+            val idx = (e % CYCLE_SECONDS) / PHASE_SECONDS
+            if (idx != lastPhaseIdx) {
+                val p = BREATH_ORDER[idx]
+                if (p == Breath.INHALE || p == Breath.EXHALE) SoftChime.play()
+                lastPhaseIdx = idx
             }
-            kotlinx.coroutines.delay(200L)
+            kotlinx.coroutines.delay(100L)
         }
     }
 
@@ -225,11 +231,11 @@ private fun BreathingScreen() {
 @Composable
 private fun BreathRings(filled: Int, total: Int, word: String, secLeft: Int) {
     val fg = MaterialTheme.colorScheme.onBackground
-    Box(modifier = Modifier.size(260.dp), contentAlignment = Alignment.Center) {
+    Box(modifier = Modifier.size(280.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             val maxR = size.minDimension / 2f
-            // Innersten Bereich für die Textmitte frei lassen (genug Platz für das Wort).
-            val innerHole = maxR * 0.44f
+            // Großzügiger innerer Freiraum: Abstand zwischen Text/Timer und erstem Ring.
+            val innerHole = maxR * 0.52f
             val span = maxR - innerHole
             val ringGap = span / total
             val thinW = 2.5f

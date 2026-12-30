@@ -93,6 +93,38 @@ fun LotusSymbol(modifier: Modifier = Modifier) {
 }
 
 /**
+ * Ablaufender Ring: der gefüllte Bogen entspricht `fractionLeft` (1..0), oben
+ * beginnend im Uhrzeigersinn. In der Mitte beliebiger Inhalt (z. B. die Zeit).
+ * E-Ink-schonend – der Aufrufer aktualisiert nur im Sekundentakt.
+ */
+@Composable
+fun DepletingRing(
+    fractionLeft: Float,
+    modifier: Modifier = Modifier,
+    diameter: androidx.compose.ui.unit.Dp = 240.dp,
+    center: @Composable () -> Unit,
+) {
+    val fg = MaterialTheme.colorScheme.onBackground
+    Box(modifier = modifier.size(diameter), contentAlignment = Alignment.Center) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val stroke = 8f
+            val inset = stroke / 2f
+            drawCircle(color = fg, radius = size.minDimension / 2f - inset, style = Stroke(width = 2f))
+            drawArc(
+                color = fg,
+                startAngle = -90f,
+                sweepAngle = 360f * fractionLeft.coerceIn(0f, 1f),
+                useCenter = false,
+                topLeft = androidx.compose.ui.geometry.Offset(inset, inset),
+                size = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke),
+                style = Stroke(width = stroke),
+            )
+        }
+        center()
+    }
+}
+
+/**
  * Einheitlicher Abschluss-Screen: Lotos + "Geschafft", darunter "Abschließen"
  * und "Wiederholen". In allen Apps gleich.
  */

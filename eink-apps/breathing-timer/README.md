@@ -8,6 +8,16 @@ Geführtes Atmen nach dem **Box-Breathing**-Muster, im Stil der Mudita Mindful D
 - Zwei Dauern: **Kurz** (1 min) und **Lang** (5 min); für länger im Abschluss „Wiederholen"
 - Nach dem Start wird die Dauer-Auswahl ausgeblendet (fokussierter); „Zurücksetzen" erscheint erst nach dem Anhalten
 - Abschluss-Screen: „Abschließen" oder „Wiederholen" (startet dieselbe Dauer erneut)
+
+## Stille-Modus (Meditation)
+
+Über das Symbol oben rechts wird zwischen **Atmen** und **Stille** gewechselt
+(ruhender Punkt → Stille, Atem-Symbol → zurück zum Atmen).
+
+- Reine Stille mit Anfang und Ende: **Startglocke** und **Endglocke** (sanfte Töne)
+- Dauer: **Kurz** (30 min) und **Lang** (60 min)
+- Ablaufender Ring mit Restzeit in der Mitte
+- Gleiche Bedienung wie der Atem-Modus (Auswahl beim Lauf aus, „Zurücksetzen" nach Anhalten, Lotos-Abschluss)
 - Fünf konzentrische Ringe als Atem-Anzeige: füllen sich beim Einatmen von innen nach außen, leeren sich beim Ausatmen — in ruhigen Sekundenschritten (E-Ink-schonend)
 - Phasenwort groß in der Mitte (Einatmen / Halten / Ausatmen) mit Sekunden-Countdown
 - Sanfter Ton zu Beginn von Ein- und Ausatmen (nicht bei jedem Wechsel)

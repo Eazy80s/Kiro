@@ -48,6 +48,7 @@ import com.mudita.mmd.components.text.TextMMD
 import com.example.einkcore.SoftChime
 import com.example.einkcore.KeepScreenOn
 import com.example.einkcore.CompletionScreen
+import com.example.einkcore.DepletingRing
 
 /**
  * Atem – ein minimalistischer Atem-Timer im Stil der Mudita Mindful Design.
@@ -63,10 +64,21 @@ class MainActivity : ComponentActivity() {
         setContent {
             ThemeMMD {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    BreathingScreen()
+                    AppRoot()
                 }
             }
         }
+    }
+}
+
+/** Zwei Modi in einer App: Atmen und Stille. Oben rechts wird gewechselt. */
+@Composable
+private fun AppRoot() {
+    var stille by remember { mutableStateOf(false) }
+    if (stille) {
+        StilleScreen(onSwitch = { stille = false })
+    } else {
+        BreathingScreen(onSwitch = { stille = true })
     }
 }
 
@@ -91,7 +103,7 @@ private val DURATIONS = listOf(
 )
 
 @Composable
-private fun BreathingScreen() {
+private fun BreathingScreen(onSwitch: () -> Unit) {
     val context = LocalContext.current
     var duration by remember { mutableStateOf(loadLastDuration(context)) }
     var running by remember { mutableStateOf(false) }
@@ -202,6 +214,14 @@ private fun BreathingScreen() {
     val sessionLeft = (totalSec - elapsedSec).coerceAtLeast(0)
 
     Box(modifier = Modifier.fillMaxSize()) {
+        // Moduswechsel oben rechts – nur vor dem Start (sonst ablenkend).
+        if (!running) {
+            ModeSwitchButton(
+                toStille = true,
+                onClick = onSwitch,
+                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+            )
+        }
         Column(
             modifier = Modifier.fillMaxSize().padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -299,6 +319,162 @@ private fun DurationButton(label: String, selected: Boolean, onClick: () -> Unit
 }
 
 /** Abschluss-Screen mit Lotos-Umriss, ruhig. Abschließen oder wiederholen. */
+/* ============================================================
+   STILLE-MODUS (Meditation): reine Stille mit Anfang/Ende.
+   Dauer 30 min (Kurz) / 60 min (Lang), ablaufender Ring,
+   Startglocke + Endglocke. Erreichbar über das Symbol oben.
+   ============================================================ */
+
+private val STILLE_DURATIONS = listOf(
+    Duration("Kurz", 30),
+    Duration("Lang", 60),
+)
+
+@Composable
+private fun StilleScreen(onSwitch: () -> Unit) {
+    val context = LocalContext.current
+    var duration by remember { mutableStateOf(loadLastStille(context)) }
+    var running by remember { mutableStateOf(false) }
+    var finished by remember { mutableStateOf(false) }
+    var pausedOnce by remember { mutableStateOf(false) }
+    var elapsedSec by remember { mutableIntStateOf(0) }
+    var sessionEndAt by remember { mutableStateOf(0L) }
+
+    val totalSec = duration.minutes * 60
+
+    LaunchedEffect(running) {
+        if (!running) return@LaunchedEffect
+        while (true) {
+            val remainingMs = sessionEndAt - SystemClock.elapsedRealtime()
+            if (remainingMs <= 0L) {
+                elapsedSec = totalSec
+                running = false
+                finished = true
+                SoftChime.playFinish() // Endglocke
+                return@LaunchedEffect
+            }
+            val e = (totalSec - ((remainingMs + 999L) / 1000L).toInt()).coerceIn(0, totalSec)
+            if (e != elapsedSec) elapsedSec = e
+            kotlinx.coroutines.delay(250L)
+        }
+    }
+
+    KeepScreenOn(active = running)
+
+    fun selectDuration(d: Duration) {
+        duration = d; saveLastStille(context, d)
+        running = false; finished = false; pausedOnce = false; elapsedSec = 0
+    }
+    fun toggle() {
+        if (!running) {
+            sessionEndAt = SystemClock.elapsedRealtime() + (totalSec - elapsedSec) * 1000L
+            SoftChime.play() // Startglocke
+        } else {
+            pausedOnce = true
+        }
+        running = !running
+    }
+    fun reset() { running = false; finished = false; pausedOnce = false; elapsedSec = 0 }
+    fun restart() {
+        finished = false; pausedOnce = false; elapsedSec = 0
+        sessionEndAt = SystemClock.elapsedRealtime() + totalSec * 1000L
+        SoftChime.play(); running = true
+    }
+
+    if (finished) {
+        CompletionScreen(onDone = { reset() }, onRepeat = { restart() })
+        return
+    }
+
+    val leftSec = (totalSec - elapsedSec).coerceAtLeast(0)
+    val fractionLeft = leftSec.toFloat() / totalSec.toFloat()
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        if (!running) {
+            ModeSwitchButton(
+                toStille = false,
+                onClick = onSwitch,
+                modifier = Modifier.align(Alignment.TopEnd).padding(12.dp),
+            )
+        }
+        Column(
+            modifier = Modifier.fillMaxSize().padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            TextMMD(text = "Stille", fontSize = 22.sp, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(16.dp))
+            DepletingRing(fractionLeft = fractionLeft, diameter = 260.dp) {
+                TextMMD(text = formatTime(leftSec), fontSize = 48.sp, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.height(28.dp))
+            if (!running) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                ) {
+                    STILLE_DURATIONS.forEach { d ->
+                        DurationButton(label = d.label, selected = d == duration, onClick = { selectDuration(d) })
+                    }
+                }
+                Spacer(Modifier.height(28.dp))
+            }
+            ButtonMMD(onClick = { toggle() }, modifier = Modifier.fillMaxWidth().height(72.dp)) {
+                TextMMD(text = if (running) "Anhalten" else "Start", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            }
+            if (pausedOnce && !running) {
+                Spacer(Modifier.height(16.dp))
+                ButtonMMD(
+                    onClick = { reset() },
+                    modifier = Modifier.fillMaxWidth().height(64.dp),
+                    colors = ButtonDefaultsMMD.outlinedButtonColors(),
+                ) { TextMMD(text = "Zurücksetzen", fontSize = 22.sp) }
+            }
+        }
+    }
+}
+
+/**
+ * Moduswechsel-Symbol oben in der Ecke.
+ * - im Atem-Modus (toStille=true): "ruhender Punkt" (Punkt im Kreis) -> Stille
+ * - im Stille-Modus (toStille=false): Atem-Symbol (konzentrische Ringe) -> Atmen
+ */
+@Composable
+private fun ModeSwitchButton(toStille: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val fg = MaterialTheme.colorScheme.onBackground
+    ButtonMMD(
+        onClick = onClick,
+        modifier = modifier.size(48.dp),
+        colors = ButtonDefaultsMMD.outlinedButtonColors(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    ) {
+        Canvas(modifier = Modifier.size(24.dp)) {
+            val r = size.minDimension / 2f
+            if (toStille) {
+                // Ruhender Punkt: ein umschließender Kreis + voller Punkt in der Mitte.
+                drawCircle(color = fg, radius = r - 1.5f, style = Stroke(width = 2.5f))
+                drawCircle(color = fg, radius = r * 0.32f)
+            } else {
+                // Atem-Symbol: zwei konzentrische Ringe + kleiner Mittelpunkt.
+                drawCircle(color = fg, radius = r - 1.5f, style = Stroke(width = 2.5f))
+                drawCircle(color = fg, radius = r * 0.55f, style = Stroke(width = 2.5f))
+                drawCircle(color = fg, radius = r * 0.12f)
+            }
+        }
+    }
+}
+
+private fun loadLastStille(context: Context): Duration {
+    val prefs = context.getSharedPreferences("breath_prefs", Context.MODE_PRIVATE)
+    val m = prefs.getInt("last_stille_min", STILLE_DURATIONS.first().minutes)
+    return STILLE_DURATIONS.firstOrNull { it.minutes == m } ?: STILLE_DURATIONS.first()
+}
+
+private fun saveLastStille(context: Context, d: Duration) {
+    context.getSharedPreferences("breath_prefs", Context.MODE_PRIVATE)
+        .edit().putInt("last_stille_min", d.minutes).apply()
+}
+
 // --- Zuletzt gewählte Dauer + schlichte Statistik (abgeschlossene Sitzungen heute) ---
 
 private fun loadLastDuration(context: Context): Duration {

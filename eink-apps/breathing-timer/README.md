@@ -4,9 +4,9 @@ Geführtes Atmen nach dem **Box-Breathing**-Muster, im Stil der Mudita Mindful D
 
 ## Funktion
 
-- Festes Muster: **Einatmen 4s · Halten 4s · Ausatmen 4s · Halten 4s**, wiederholt sich
-- Zwei Dauern: **1 min** (sehr kurz) und **5 min** (etwas länger); für länger einfach wiederholen
-- Ring füllt sich beim Einatmen, bleibt beim Halten, leert sich beim Ausatmen — in ruhigen Sekundenschritten (E-Ink-schonend)
+- Festes Muster: **Einatmen 5s · Halten 5s · Ausatmen 5s · Halten 5s**, wiederholt sich
+- Drei Dauern: **1 / 2 / 5 min**; für länger einfach wiederholen
+- Fünf konzentrische Ringe als Atem-Anzeige: füllen sich beim Einatmen von innen nach außen, leeren sich beim Ausatmen — in ruhigen Sekundenschritten (E-Ink-schonend)
 - Phasenwort groß in der Mitte (Einatmen / Halten / Ausatmen) mit Sekunden-Countdown
 - Sanfter Ton zu Beginn von Ein- und Ausatmen (nicht bei jedem Wechsel)
 - Nach Ablauf ein ruhiger Abschluss-Screen mit Lotos-Symbol ("Geschafft")

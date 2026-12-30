@@ -67,18 +67,21 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/** Die vier Box-Breathing-Phasen, je 4 Sekunden. */
-private enum class Breath(val label: String, val seconds: Int) {
-    INHALE("Einatmen", 4),
-    HOLD1("Halten", 4),
-    EXHALE("Ausatmen", 4),
-    HOLD2("Halten", 4),
+/** Sekunden je Phase (Box Breathing). Zugleich die Anzahl der Atem-Ringe. */
+private const val PHASE_SECONDS = 5
+private const val CYCLE_SECONDS = PHASE_SECONDS * 4 // 20
+
+/** Die vier Box-Breathing-Phasen. */
+private enum class Breath(val label: String) {
+    INHALE("Einatmen"),
+    HOLD1("Halten"),
+    EXHALE("Ausatmen"),
+    HOLD2("Halten"),
 }
 private val BREATH_ORDER = listOf(Breath.INHALE, Breath.HOLD1, Breath.EXHALE, Breath.HOLD2)
-private const val CYCLE_SECONDS = 16 // 4+4+4+4
 
 /** Wählbare Gesamtdauern in Minuten. */
-private val DURATIONS_MIN = listOf(1, 5)
+private val DURATIONS_MIN = listOf(1, 2, 5)
 
 @Composable
 private fun BreathingScreen() {
@@ -96,18 +99,18 @@ private fun BreathingScreen() {
 
     // Aktuelle Phase + Sekunde innerhalb der Phase aus elapsedSec ableiten.
     val inCycle = elapsedSec % CYCLE_SECONDS
-    val phaseIndex = inCycle / 4
+    val phaseIndex = inCycle / PHASE_SECONDS
     val phase = BREATH_ORDER[phaseIndex.coerceIn(0, 3)]
-    val secIntoPhase = inCycle % 4          // 0..3
-    val secLeftInPhase = 4 - secIntoPhase   // 4..1
+    val secIntoPhase = inCycle % PHASE_SECONDS          // 0..4
+    val secLeftInPhase = PHASE_SECONDS - secIntoPhase   // 5..1
 
-    // Ring-Füllung 0..1: beim Einatmen wachsend, Halten(1) voll, Ausatmen fallend,
-    // Halten(2) leer. In Sekundenschritten.
-    val fill: Float = when (phase) {
-        Breath.INHALE -> (secIntoPhase + 1) / 4f   // 0.25 .. 1.0
-        Breath.HOLD1 -> 1f
-        Breath.EXHALE -> (4 - secIntoPhase - 1) / 4f // 0.75 .. 0.0
-        Breath.HOLD2 -> 0f
+    // Gefüllte Ringe (0..PHASE_SECONDS): Einatmen füllt von innen nach außen,
+    // Halten bleibt voll, Ausatmen leert von außen nach innen, Halten leer.
+    val filledRings: Int = when (phase) {
+        Breath.INHALE -> secIntoPhase + 1                 // 1..5
+        Breath.HOLD1 -> PHASE_SECONDS                     // 5
+        Breath.EXHALE -> PHASE_SECONDS - secIntoPhase - 1 // 4..0
+        Breath.HOLD2 -> 0                                  // 0
     }
 
     LaunchedEffect(running) {
@@ -175,8 +178,8 @@ private fun BreathingScreen() {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
-            // Atem-Ring mit Phasenwort und Sekunden-Countdown.
-            BreathRing(fill = fill, word = phase.label, secLeft = secLeftInPhase)
+            // Konzentrische Atem-Ringe mit Phasenwort und Sekunden-Countdown.
+            BreathRings(filled = filledRings, total = PHASE_SECONDS, word = phase.label, secLeft = secLeftInPhase)
 
             Spacer(Modifier.height(16.dp))
 
@@ -213,31 +216,40 @@ private fun BreathingScreen() {
     }
 }
 
-/** Ring, dessen gefüllter Anteil den Atemstand zeigt; Wort + Sekunden in der Mitte. */
+/**
+ * Konzentrische Atem-Ringe: `total` Ringe von innen nach außen. Die inneren
+ * `filled` Ringe sind voll (gefüllte Scheibe/dicker Ring), die äußeren nur
+ * dünne Umrisse. So wächst der Atem beim Einatmen nach außen und zieht sich
+ * beim Ausatmen wieder zusammen. In der Mitte Phasenwort + Sekunden.
+ */
 @Composable
-private fun BreathRing(fill: Float, word: String, secLeft: Int) {
+private fun BreathRings(filled: Int, total: Int, word: String, secLeft: Int) {
     val fg = MaterialTheme.colorScheme.onBackground
     Box(modifier = Modifier.size(260.dp), contentAlignment = Alignment.Center) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = 8f
-            val inset = stroke / 2f
-            // Grundkreis (dünne Spur).
-            drawCircle(color = fg, radius = size.minDimension / 2f - inset, style = Stroke(width = 2f))
-            // Gefüllter Bogen entsprechend dem Atemstand, oben beginnend.
-            drawArc(
-                color = fg,
-                startAngle = -90f,
-                sweepAngle = 360f * fill,
-                useCenter = false,
-                topLeft = Offset(inset, inset),
-                size = Size(size.width - stroke, size.height - stroke),
-                style = Stroke(width = stroke),
-            )
+            val maxR = size.minDimension / 2f
+            // Innersten Bereich für die Textmitte frei lassen (genug Platz für das Wort).
+            val innerHole = maxR * 0.44f
+            val span = maxR - innerHole
+            val ringGap = span / total
+            val thinW = 2.5f
+            val thickW = ringGap * 0.7f
+
+            // Von außen nach innen zeichnen; ein Ring r (1=innerster..total=äußerster).
+            for (r in 1..total) {
+                val radius = innerHole + ringGap * r - ringGap * 0.5f
+                val isFilled = r <= filled
+                drawCircle(
+                    color = fg,
+                    radius = radius,
+                    style = Stroke(width = if (isFilled) thickW else thinW),
+                )
+            }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            TextMMD(text = word, fontSize = 30.sp, fontWeight = FontWeight.Bold)
-            Spacer(Modifier.height(6.dp))
-            TextMMD(text = secLeft.toString(), fontSize = 40.sp, fontWeight = FontWeight.Bold)
+            TextMMD(text = word, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+            Spacer(Modifier.height(4.dp))
+            TextMMD(text = secLeft.toString(), fontSize = 34.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

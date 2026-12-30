@@ -137,7 +137,11 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
             var left = phaseEndAt - now
             if (left > 0L) {
                 remainingMs = left
-                kotlinx.coroutines.delay(200L)
+                // E-Ink-schonend: nur im Sekundentakt aktualisieren, synchron
+                // zur Zeitanzeige. Auf die nächste volle Sekunde ausrichten.
+                val msIntoSecond = left % 1000L
+                val wait = if (msIntoSecond == 0L) 1000L else msIntoSecond
+                kotlinx.coroutines.delay(wait)
                 continue
             }
             // Phase ist (ggf. während des Schlafs) abgelaufen.
@@ -197,8 +201,11 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
     }
 
     val isBreak = !PHASE_IS_FOCUS[phase]
-    val totalMs = phaseDurationMs(preset, phase).coerceAtLeast(1L)
-    val fractionLeft = (remainingMs.toFloat() / totalMs.toFloat()).coerceIn(0f, 1f)
+    // In ganzen Sekunden rechnen, damit der Ring in Sekundenschritten springt
+    // (synchron zur Anzeige, E-Ink-schonend – keine flüssige Animation).
+    val totalSec = (phaseDurationMs(preset, phase) / 1000L).coerceAtLeast(1L)
+    val leftSec = ((remainingMs + 999L) / 1000L).coerceIn(0L, totalSec)
+    val fractionLeft = leftSec.toFloat() / totalSec.toFloat()
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Statistik-Symbol oben rechts.
@@ -358,25 +365,53 @@ private fun CompletionScreen(onDone: () -> Unit) {
     }
 }
 
-/** Enso-artiger, leicht offener Kreis – ruhiges Zen-Symbol für Vollendung. */
+/**
+ * Enso – der Zen-Kreis, traditionell mit einem Pinselzug gemalt und bewusst
+ * unperfekt. Hier als organischer Strich gezeichnet: variable Dicke (dünn am
+ * Ansatz, voll in der Mitte, auslaufend am Ende), leicht welliger Radius,
+ * kleine Trocken-Pinsel-Lücken und offene Enden.
+ */
 @Composable
 private fun EnsoSymbol(modifier: Modifier = Modifier) {
     val fg = MaterialTheme.colorScheme.onBackground
     Canvas(modifier = modifier) {
-        val stroke = size.minDimension * 0.07f
-        val inset = stroke
-        val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
-        val topLeft = Offset(inset, inset)
-        // Fast geschlossener Kreis mit kleiner Öffnung (enso).
-        drawArc(
-            color = fg,
-            startAngle = -40f,
-            sweepAngle = 320f,
-            useCenter = false,
-            topLeft = topLeft,
-            size = arcSize,
-            style = Stroke(width = stroke),
-        )
+        val cx = size.width / 2f
+        val cy = size.height / 2f
+        val baseR = size.minDimension * 0.40f
+        val maxStroke = size.minDimension * 0.12f
+
+        // Der Pinselzug beginnt oben rechts, läuft fast ganz herum und lässt
+        // eine Öffnung. Wir setzen viele kurze, überlappende Punkte/Striche.
+        val startDeg = -50f
+        val sweepDeg = 312f
+        val steps = 220
+
+        for (i in 0 until steps) {
+            val tt = i.toFloat() / (steps - 1)           // 0..1 entlang des Zugs
+            val angle = Math.toRadians((startDeg + sweepDeg * tt).toDouble())
+
+            // Dicke: dünn am Anfang, voll in der Mitte, dünn/auslaufend am Ende.
+            val taper = Math.sin(Math.PI * tt).toFloat()            // 0..1..0
+            val startThin = (tt * 6f).coerceAtMost(1f)              // Ansatz zart
+            val endThin = ((1f - tt) * 4f).coerceAtMost(1f)         // Auslauf zart
+            var thickness = maxStroke * (0.35f + 0.65f * taper) * startThin * endThin
+
+            // Leichte Unregelmäßigkeit in Radius und Dicke (pseudo-zufällig,
+            // deterministisch über den Winkel), damit es „handgemalt" wirkt.
+            val wobble = (Math.sin(tt * 37.0) * 0.5 + Math.sin(tt * 13.0) * 0.5).toFloat()
+            val r = baseR + wobble * (size.minDimension * 0.012f)
+            thickness *= (0.8f + 0.2f * (Math.sin(tt * 23.0).toFloat() * 0.5f + 0.5f))
+
+            // Trocken-Pinsel-Lücken: vereinzelt aussetzen, besonders gegen Ende.
+            val gapNoise = Math.sin(tt * 91.0) * Math.sin(tt * 47.0)
+            val dryout = tt > 0.82 && gapNoise > 0.2
+            val randomGap = gapNoise > 0.86
+            if (dryout || randomGap || thickness < 0.4f) continue
+
+            val x = cx + (Math.cos(angle) * r).toFloat()
+            val y = cy + (Math.sin(angle) * r).toFloat()
+            drawCircle(color = fg, radius = thickness / 2f, center = Offset(x, y))
+        }
     }
 }
 

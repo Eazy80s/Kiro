@@ -28,3 +28,6 @@ project(":breathing-timer").projectDir = file("breathing-timer/app")
 
 include(":todo")
 project(":todo").projectDir = file("todo/app")
+
+include(":kraft")
+project(":kraft").projectDir = file("kraft/app")

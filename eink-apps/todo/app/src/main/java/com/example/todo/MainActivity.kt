@@ -103,14 +103,12 @@ private fun TodoScreen() {
 
     // Abschluss, wenn mindestens ein Eintrag existiert und alle abgehakt sind.
     val allDone = items.isNotEmpty() && items.all { it.done }
-    if (allDone) {
+    if (allDone && overlay == Overlay.NONE) {
         remember { SoftChime.playFinish(); true }
         CompletionScreen(
-            onDone = { items.clear(); persistWorking() },         // leeren
-            onRepeat = {                                           // alle wieder offen
-                for (i in items.indices) items[i] = items[i].copy(done = false)
-                persistWorking()
-            },
+            onDone = { items.clear(); persistWorking() },   // leeren, nicht speichern
+            onSecondary = { overlay = Overlay.SAVE },        // "Speichern": Name abfragen
+            secondaryLabel = "Speichern",
         )
         return
     }
@@ -122,9 +120,11 @@ private fun TodoScreen() {
                 defaultName = listName,
                 onCancel = { overlay = Overlay.NONE },
                 onSave = { name ->
+                    // Als Vorlage sichern (ohne Haken) und die Runde abschließen (Liste leeren).
                     store.saveNamedList(name, items.toList())
                     savedNames.clear(); savedNames.addAll(store.savedNames())
-                    listName = name
+                    items.clear()
+                    listName = ""
                     persistWorking()
                     overlay = Overlay.NONE
                 },
@@ -154,15 +154,14 @@ private fun TodoScreen() {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        // Oben rechts: Speichern- und Laden-Symbol.
-        Row(modifier = Modifier.align(Alignment.TopEnd).padding(10.dp)) {
-            IconSquare(onClick = { overlay = Overlay.SAVE }) { SaveIcon() }
-            Spacer(Modifier.width(8.dp))
-            IconSquare(onClick = {
+        // Oben rechts: nur das Laden-Symbol (Speichern liegt im Abschluss-Screen).
+        IconSquare(
+            onClick = {
                 savedNames.clear(); savedNames.addAll(store.savedNames())
                 overlay = Overlay.LOAD
-            }) { LoadIcon() }
-        }
+            },
+            modifier = Modifier.align(Alignment.TopEnd).padding(10.dp),
+        ) { LoadIcon() }
 
         Column(
             modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
@@ -328,24 +327,13 @@ private fun LoadOverlay(
 /* ---------- Kleine gezeichnete Icons ---------- */
 
 @Composable
-private fun IconSquare(onClick: () -> Unit, size: Int = 48, content: @Composable () -> Unit) {
+private fun IconSquare(onClick: () -> Unit, modifier: Modifier = Modifier, size: Int = 48, content: @Composable () -> Unit) {
     ButtonMMD(
         onClick = onClick,
-        modifier = Modifier.size(size.dp),
+        modifier = modifier.size(size.dp),
         colors = ButtonDefaultsMMD.outlinedButtonColors(),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
     ) { content() }
-}
-
-@Composable private fun SaveIcon() {
-    val fg = MaterialTheme.colorScheme.onBackground
-    Canvas(modifier = Modifier.size(22.dp)) {
-        // Diskette: Umriss + kleiner "Schreibschutz"-Riegel.
-        drawRect(color = fg, topLeft = Offset(size.width * 0.12f, size.height * 0.12f),
-            size = Size(size.width * 0.76f, size.height * 0.76f), style = Stroke(width = 3f))
-        drawRect(color = fg, topLeft = Offset(size.width * 0.32f, size.height * 0.12f),
-            size = Size(size.width * 0.36f, size.height * 0.22f))
-    }
 }
 
 @Composable private fun LoadIcon() {

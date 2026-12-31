@@ -201,7 +201,7 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
     }
 
     if (finished) {
-        CompletionScreen(onDone = { reset() }, onRepeat = { restart() })
+        CompletionScreen(onDone = { reset() }, onSecondary = { restart() })
         return
     }
 

@@ -129,7 +129,11 @@ fun DepletingRing(
  * und "Wiederholen". In allen Apps gleich.
  */
 @Composable
-fun CompletionScreen(onDone: () -> Unit, onRepeat: () -> Unit) {
+fun CompletionScreen(
+    onDone: () -> Unit,
+    onSecondary: () -> Unit,
+    secondaryLabel: String = "Wiederholen",
+) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -144,11 +148,11 @@ fun CompletionScreen(onDone: () -> Unit, onRepeat: () -> Unit) {
         }
         Spacer(Modifier.height(16.dp))
         ButtonMMD(
-            onClick = onRepeat,
+            onClick = onSecondary,
             modifier = Modifier.fillMaxWidth().height(64.dp),
             colors = ButtonDefaultsMMD.outlinedButtonColors(),
         ) {
-            TextMMD(text = "Wiederholen", fontSize = 22.sp)
+            TextMMD(text = secondaryLabel, fontSize = 22.sp)
         }
     }
 }

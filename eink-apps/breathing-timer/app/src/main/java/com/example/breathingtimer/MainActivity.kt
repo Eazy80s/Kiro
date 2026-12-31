@@ -207,7 +207,7 @@ private fun BreathingScreen(onSwitch: () -> Unit) {
     }
 
     if (finished) {
-        CompletionScreen(onDone = { reset() }, onRepeat = { restart() })
+        CompletionScreen(onDone = { reset() }, onSecondary = { restart() })
         return
     }
 
@@ -382,7 +382,7 @@ private fun StilleScreen(onSwitch: () -> Unit) {
     }
 
     if (finished) {
-        CompletionScreen(onDone = { reset() }, onRepeat = { restart() })
+        CompletionScreen(onDone = { reset() }, onSecondary = { restart() })
         return
     }
 

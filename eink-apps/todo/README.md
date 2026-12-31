@@ -10,7 +10,7 @@ Eine schlichte Liste im Stil der Mudita Mindful Design (MMD). Einträge hinzufü
 - Sind **alle** Einträge abgehakt → Abschluss-Screen („Geschafft")
   - **Abschließen**: Liste wird geleert
   - **Wiederholen**: alle Einträge wieder offen
-- **Benannte Listen** (Symbole oben rechts): aktuelle Liste speichern und benannt wieder laden. Eine geladene Vorlage startet ohne Haken; Abhaken ändert die gespeicherte Vorlage nicht. Der Listenname steht über den Punkten.
+- **Benannte Listen**: Laden über das Symbol oben rechts; **Speichern** im „Geschafft"-Screen (zweiter Button). Eine geladene Vorlage startet ohne Haken; Abhaken ändert die gespeicherte Vorlage nicht. Der Listenname steht über den Punkten.
 - Arbeitsliste bleibt über Neustarts erhalten (lokal gespeichert)
 - Abschlusston wie bei den Timer-Apps
 

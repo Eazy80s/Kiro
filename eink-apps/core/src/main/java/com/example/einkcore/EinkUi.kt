@@ -156,3 +156,42 @@ fun CompletionScreen(
         }
     }
 }
+
+/**
+ * Auswahl-Knopf für die Timer-Apps: der gewählte Eintrag ist gefüllt, die
+ * übrigen nur umrandet. Hält die Längen-/Dauer-Auswahl in allen Apps gleich.
+ */
+@Composable
+fun ChoiceButtonMMD(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    ButtonMMD(
+        onClick = onClick,
+        modifier = modifier.height(56.dp),
+        colors = if (selected) ButtonDefaultsMMD.buttonColors() else ButtonDefaultsMMD.outlinedButtonColors(),
+    ) {
+        TextMMD(text = label, fontSize = 18.sp)
+    }
+}
+
+/**
+ * Quadratischer Icon-Knopf (Umriss, ohne Innenabstand) für die Ecken-Symbole –
+ * Statistik, Laden, Moduswechsel. Der Aufrufer zeichnet das Symbol als Inhalt.
+ */
+@Composable
+fun IconButtonMMD(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = 48.dp,
+    content: @Composable () -> Unit,
+) {
+    ButtonMMD(
+        onClick = onClick,
+        modifier = modifier.size(size),
+        colors = ButtonDefaultsMMD.outlinedButtonColors(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+    ) { content() }
+}

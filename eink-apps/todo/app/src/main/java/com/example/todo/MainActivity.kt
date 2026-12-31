@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.text.KeyboardOptions
 import com.example.einkcore.CompletionScreen
 import com.example.einkcore.SoftChime
+import com.example.einkcore.IconButtonMMD
 import com.mudita.mmd.ThemeMMD
 import com.mudita.mmd.components.buttons.ButtonDefaultsMMD
 import com.mudita.mmd.components.buttons.ButtonMMD
@@ -155,7 +156,7 @@ private fun TodoScreen() {
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Oben rechts: nur das Laden-Symbol (Speichern liegt im Abschluss-Screen).
-        IconSquare(
+        IconButtonMMD(
             onClick = {
                 savedNames.clear(); savedNames.addAll(store.savedNames())
                 overlay = Overlay.LOAD
@@ -242,7 +243,7 @@ private fun ItemRow(item: Item, onToggle: () -> Unit, onRemove: () -> Unit) {
         )
         Spacer(Modifier.width(8.dp))
         // Entfernen (X) ganz rechts.
-        IconSquare(onClick = onRemove, size = 40) { RemoveIcon() }
+        IconButtonMMD(onClick = onRemove, size = 40.dp) { RemoveIcon() }
     }
 }
 
@@ -310,7 +311,7 @@ private fun LoadOverlay(
                             colors = ButtonDefaultsMMD.outlinedButtonColors(),
                         ) { TextMMD(n, fontSize = 20.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         Spacer(Modifier.width(8.dp))
-                        IconSquare(onClick = { onDelete(n) }, size = 44) { RemoveIcon() }
+                        IconButtonMMD(onClick = { onDelete(n) }, size = 44.dp) { RemoveIcon() }
                     }
                 }
             }
@@ -325,16 +326,6 @@ private fun LoadOverlay(
 }
 
 /* ---------- Kleine gezeichnete Icons ---------- */
-
-@Composable
-private fun IconSquare(onClick: () -> Unit, modifier: Modifier = Modifier, size: Int = 48, content: @Composable () -> Unit) {
-    ButtonMMD(
-        onClick = onClick,
-        modifier = modifier.size(size.dp),
-        colors = ButtonDefaultsMMD.outlinedButtonColors(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-    ) { content() }
-}
 
 @Composable private fun LoadIcon() {
     val fg = MaterialTheme.colorScheme.onBackground

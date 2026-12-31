@@ -3,7 +3,6 @@ package com.example.breathingtimer
 import android.content.Context
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -29,16 +27,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mudita.mmd.ThemeMMD
@@ -49,6 +40,8 @@ import com.example.einkcore.SoftChime
 import com.example.einkcore.KeepScreenOn
 import com.example.einkcore.CompletionScreen
 import com.example.einkcore.DepletingRing
+import com.example.einkcore.ChoiceButtonMMD
+import com.example.einkcore.IconButtonMMD
 
 /**
  * Atem – ein minimalistischer Atem-Timer im Stil der Mudita Mindful Design.
@@ -148,7 +141,6 @@ private fun BreathingScreen(onSwitch: () -> Unit) {
                 elapsedSec = totalSec
                 running = false
                 finished = true
-                recordSession(context)
                 SoftChime.playFinish()
                 return@LaunchedEffect
             }
@@ -244,7 +236,7 @@ private fun BreathingScreen(onSwitch: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 ) {
                     DURATIONS.forEach { d ->
-                        DurationButton(label = d.label, selected = d == duration, onClick = { selectDuration(d) })
+                        ChoiceButtonMMD(label = d.label, selected = d == duration, onClick = { selectDuration(d) })
                     }
                 }
                 Spacer(Modifier.height(28.dp))
@@ -304,17 +296,6 @@ private fun BreathRings(filled: Int, total: Int, word: String, secLeft: Int) {
             Spacer(Modifier.height(4.dp))
             TextMMD(text = secLeft.toString(), fontSize = 34.sp, fontWeight = FontWeight.Bold)
         }
-    }
-}
-
-@Composable
-private fun DurationButton(label: String, selected: Boolean, onClick: () -> Unit) {
-    ButtonMMD(
-        onClick = onClick,
-        modifier = Modifier.height(56.dp),
-        colors = if (selected) ButtonDefaultsMMD.buttonColors() else ButtonDefaultsMMD.outlinedButtonColors(),
-    ) {
-        TextMMD(text = label, fontSize = 18.sp)
     }
 }
 
@@ -414,7 +395,7 @@ private fun StilleScreen(onSwitch: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 ) {
                     STILLE_DURATIONS.forEach { d ->
-                        DurationButton(label = d.label, selected = d == duration, onClick = { selectDuration(d) })
+                        ChoiceButtonMMD(label = d.label, selected = d == duration, onClick = { selectDuration(d) })
                     }
                 }
                 Spacer(Modifier.height(28.dp))
@@ -442,12 +423,7 @@ private fun StilleScreen(onSwitch: () -> Unit) {
 @Composable
 private fun ModeSwitchButton(toStille: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val fg = MaterialTheme.colorScheme.onBackground
-    ButtonMMD(
-        onClick = onClick,
-        modifier = modifier.size(48.dp),
-        colors = ButtonDefaultsMMD.outlinedButtonColors(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-    ) {
+    IconButtonMMD(onClick = onClick, modifier = modifier) {
         Canvas(modifier = Modifier.size(24.dp)) {
             val r = size.minDimension / 2f
             if (toStille) {
@@ -475,7 +451,7 @@ private fun saveLastStille(context: Context, d: Duration) {
         .edit().putInt("last_stille_min", d.minutes).apply()
 }
 
-// --- Zuletzt gewählte Dauer + schlichte Statistik (abgeschlossene Sitzungen heute) ---
+// --- Zuletzt gewählte Dauer ---
 
 private fun loadLastDuration(context: Context): Duration {
     val prefs = context.getSharedPreferences("breath_prefs", Context.MODE_PRIVATE)
@@ -486,11 +462,6 @@ private fun loadLastDuration(context: Context): Duration {
 private fun saveLastDuration(context: Context, d: Duration) {
     context.getSharedPreferences("breath_prefs", Context.MODE_PRIVATE)
         .edit().putInt("last_duration_min", d.minutes).apply()
-}
-
-private fun recordSession(context: Context) {
-    val prefs = context.getSharedPreferences("breath_prefs", Context.MODE_PRIVATE)
-    prefs.edit().putInt("sessions_total", prefs.getInt("sessions_total", 0) + 1).apply()
 }
 
 /** Sekunden -> "M:SS". */

@@ -3,7 +3,6 @@ package com.example.focustimer
 import android.content.Context
 import android.os.Bundle
 import android.os.SystemClock
-import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Canvas
@@ -17,12 +16,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -33,14 +29,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mudita.mmd.ThemeMMD
@@ -50,6 +41,8 @@ import com.mudita.mmd.components.text.TextMMD
 import com.example.einkcore.SoftChime
 import com.example.einkcore.KeepScreenOn
 import com.example.einkcore.CompletionScreen
+import com.example.einkcore.ChoiceButtonMMD
+import com.example.einkcore.IconButtonMMD
 
 /**
  * Fokus – ein minimalistischer Intervall-Timer im Stil der Mudita Mindful Design.
@@ -214,12 +207,12 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Statistik-Symbol oben rechts.
-        StatsIconButton(
+        IconButtonMMD(
             onClick = onOpenStats,
             modifier = Modifier
                 .align(Alignment.TopEnd)
                 .padding(12.dp),
-        )
+        ) { StatsIcon() }
 
         Column(
             modifier = Modifier
@@ -245,7 +238,7 @@ private fun FocusTimerScreen(stats: FocusStats, onOpenStats: () -> Unit) {
                     horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                 ) {
                     PRESETS.forEach { p ->
-                        PresetButton(label = p.label, selected = p == preset, onClick = { selectPreset(p) })
+                        ChoiceButtonMMD(label = p.label, selected = p == preset, onClick = { selectPreset(p) })
                     }
                 }
                 Spacer(Modifier.height(32.dp))
@@ -322,37 +315,18 @@ private fun PhaseDots(current: Int, total: Int) {
     }
 }
 
-/** Preset-Knopf: der gewählte ist gefüllt, die anderen nur umrandet. */
+/** Schlichtes Statistik-Symbol (drei Balken). Rahmen kommt von IconButtonMMD. */
 @Composable
-private fun PresetButton(label: String, selected: Boolean, onClick: () -> Unit) {
-    ButtonMMD(
-        onClick = onClick,
-        modifier = Modifier.height(56.dp),
-        colors = if (selected) ButtonDefaultsMMD.buttonColors() else ButtonDefaultsMMD.outlinedButtonColors(),
-    ) {
-        TextMMD(text = label, fontSize = 18.sp)
-    }
-}
-
-/** Schlichtes Statistik-Symbol (drei Balken) als antippbare Fläche. */
-@Composable
-private fun StatsIconButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun StatsIcon() {
     val fg = MaterialTheme.colorScheme.onBackground
-    ButtonMMD(
-        onClick = onClick,
-        modifier = modifier.size(48.dp),
-        colors = ButtonDefaultsMMD.outlinedButtonColors(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-    ) {
-        Canvas(modifier = Modifier.size(22.dp)) {
-            val w = size.width
-            val h = size.height
-            val barW = w / 5f
-            // Drei Balken unterschiedlicher Höhe (Balkendiagramm-Symbol).
-            drawRect(color = fg, topLeft = Offset(0f, h * 0.45f), size = Size(barW, h * 0.55f))
-            drawRect(color = fg, topLeft = Offset(barW * 2f, h * 0.2f), size = Size(barW, h * 0.8f))
-            drawRect(color = fg, topLeft = Offset(barW * 4f, h * 0.0f), size = Size(barW, h))
-        }
+    Canvas(modifier = Modifier.size(22.dp)) {
+        val w = size.width
+        val h = size.height
+        val barW = w / 5f
+        // Drei Balken unterschiedlicher Höhe (Balkendiagramm-Symbol).
+        drawRect(color = fg, topLeft = Offset(0f, h * 0.45f), size = Size(barW, h * 0.55f))
+        drawRect(color = fg, topLeft = Offset(barW * 2f, h * 0.2f), size = Size(barW, h * 0.8f))
+        drawRect(color = fg, topLeft = Offset(barW * 4f, h * 0.0f), size = Size(barW, h))
     }
 }
 

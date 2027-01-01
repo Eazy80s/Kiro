@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Vordergrund: "88:88"-Anmutung als Siebensegment-Block (dunkel) auf LCD-Grund. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- zwei Ziffernblöcke -->
+    <path android:fillColor="#2B2F22" android:pathData="M34,38 h16 v4 h-16 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M34,52 h16 v4 h-16 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M34,66 h16 v4 h-16 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M34,38 h4 v16 h-4 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M46,38 h4 v16 h-4 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M34,54 h4 v16 h-4 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M46,54 h4 v16 h-4 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M58,40 h4 v4 h-4 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M58,64 h4 v4 h-4 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M66,38 h16 v4 h-16 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M66,52 h16 v4 h-16 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M66,66 h16 v4 h-16 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M66,38 h4 v16 h-4 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M78,38 h4 v16 h-4 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M66,54 h4 v16 h-4 z" />
+    <path android:fillColor="#2B2F22" android:pathData="M78,54 h4 v16 h-4 z" />
+</vector>

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Nokia-STN-LCD-Grundton (blass grün-grau). -->
+    <color name="lcd_background">#C7D1A6</color>
+    <color name="ic_launcher_background">#C7D1A6</color>
+</resources>
